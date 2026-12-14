@@ -770,10 +770,13 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
       <html>
       <head>
         <title>FreeMatch AI Contract Document - ${cId}</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 40px; color: #0f172a; line-height: 1.6; }
+          body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 40px; color: #0f172a; line-height: 1.6; }
           .header { border-bottom: 3px solid #2563eb; padding-bottom: 20px; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: flex-start; }
-          .brand { color: #2563eb; font-size: 26px; font-weight: 900; letter-spacing: -0.5px; }
+          .brand { font-family: 'Instrument Serif', Georgia, serif; color: #2563eb; font-size: 32px; font-weight: 400; letter-spacing: -0.02em; }
           .sub { color: #64748b; font-size: 12px; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.05em; }
           .contract-badge { background: #eff6ff; color: #2563eb; padding: 8px 18px; border-radius: 12px; font-size: 15px; font-weight: 800; border: 1px solid #bfdbfe; }
           .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
@@ -3416,7 +3419,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
             {/* Header Title Section */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="space-y-1">
-                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                <h2 className="editorial-page-title text-slate-900">
                   My Posted Projects ({clientProjects.length})
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 font-medium">
@@ -3896,7 +3899,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
               return (
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                   <div className="space-y-1">
-                    <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                    <h2 className="editorial-page-title text-slate-900">
                       Project Applications ({proposals.length})
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 font-medium">
@@ -4198,7 +4201,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                <h2 className="editorial-page-title text-slate-900">
                   Hired Freelancers Roster ({hiredFreelancers.length})
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
@@ -4404,7 +4407,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
 
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                <h2 className="editorial-page-title text-slate-900">
                   Contracts & Milestone Agreements ({contracts.length})
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
@@ -4585,7 +4588,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                <h2 className="editorial-page-title text-slate-900">
                   Saved Freelancers ({savedFreelancers.length})
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
@@ -4729,7 +4732,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
             {/* PAGE HEADER ROW WITH BANNER CARD */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-black text-[#0f172a] tracking-tight">
+                <h2 className="editorial-page-title text-[#0f172a]">
                   Payments & Escrow Management
                 </h2>
                 <p className="text-sm font-semibold text-[#334155] mt-1">
@@ -5092,7 +5095,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
             {/* PAGE HEADER ROW WITH BANNER DECORATION */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl sm:text-3xl font-black text-[#0f172a] tracking-tight">
+                <h2 className="editorial-page-title text-[#0f172a]">
                   Reviews & Performance Feedback
                 </h2>
                 <p className="text-sm font-semibold text-[#334155] mt-1">
@@ -5444,7 +5447,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
           }`}>
             <div className="flex items-center justify-between mb-6 border-b border-slate-800 pb-4">
               <div>
-                <h3 className="text-xl font-bold">Edit Client Profile</h3>
+                <h3 className="editorial-modal-title">Edit Client Profile</h3>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">Update public company profile and display credentials.</p>
               </div>
               <button onClick={() => setShowEditProfileModal(false)} className="text-slate-600 dark:text-slate-300 hover:text-white text-lg">✕</button>
@@ -5618,7 +5621,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
                       <FileText className="w-6 h-6 text-blue-600" />
                     </div>
                     <div>
-                      <h3 className="text-xl font-black tracking-tight text-slate-900">Post New Marketplace Project</h3>
+                      <h3 className="editorial-modal-title text-slate-900">Post New Marketplace Project</h3>
                       <p className="text-xs text-slate-700 font-semibold mt-0.5">
                         Define your project requirements, budget, milestones, and deliverables.
                       </p>
@@ -6294,7 +6297,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
                     {selectedContractDetail.status || 'Active'}
                   </span>
                 </div>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2 tracking-tight">
+                <h3 className="editorial-modal-title text-slate-900 mt-2">
                   {selectedContractDetail.projectName || selectedContractDetail.project}
                 </h3>
               </div>
@@ -6425,7 +6428,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
           <div className="bg-white rounded-3xl max-w-xl w-full border border-slate-200 text-slate-900 shadow-2xl max-h-[90vh] overflow-y-auto p-6 sm:p-8 space-y-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
-                <h3 className="text-xl font-extrabold text-slate-900">Manage Project Details</h3>
+                <h3 className="editorial-modal-title text-slate-900">Manage Project Details</h3>
                 <p className="text-xs text-slate-700 dark:text-slate-300 mt-0.5">Edit project scope, required skills, budget, or duration.</p>
               </div>
               <button 
@@ -6563,7 +6566,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
             <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
               <div className="bg-white rounded-3xl max-w-md w-full border border-slate-200 text-slate-900 shadow-2xl p-6 sm:p-8 space-y-4 text-center">
                 <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-xl font-bold">✕</div>
-                <h3 className="text-lg font-extrabold text-slate-900">Project Notice</h3>
+                <h3 className="editorial-modal-title text-slate-900">Project Notice</h3>
                 <p className="text-xs text-slate-600 font-medium leading-relaxed">
                   {p.error || "The requested project could not be found or you do not have permission to view this project."}
                 </p>
@@ -6619,7 +6622,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
                       {appStatus === 'Pending Review' ? 'Pending Admin Review' : (appStatus === 'Rejected' ? 'Rejected by Admin' : (p.status || 'Open for Bids'))}
                     </span>
                   </div>
-                  <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-2 tracking-tight">
+                  <h3 className="editorial-modal-title text-slate-900 mt-2">
                     {formatTitle(p.title)}
                   </h3>
                 </div>
@@ -6836,7 +6839,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
               🚪
             </div>
             <div>
-              <h3 className="font-extrabold text-lg text-slate-900">Are you sure you want to logout?</h3>
+              <h3 className="editorial-modal-title text-slate-900">Are you sure you want to logout?</h3>
               <p className="text-xs text-slate-700 dark:text-slate-300 mt-1">You will be signed out of your account session.</p>
             </div>
 
@@ -6871,7 +6874,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
                   <Wallet className="w-5 h-5 text-[#2563eb]" />
                 </div>
                 <div>
-                  <h3 className="font-extrabold text-lg text-slate-900 tracking-tight">Confirm Payment Release</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Confirm Payment Release</h3>
                   <p className="text-xs text-slate-500 font-medium">Release escrow funds for completed deliverable</p>
                 </div>
               </div>
@@ -6944,7 +6947,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
                   <FileText className="w-5.5 h-5.5 text-[#2563eb]" />
                 </div>
                 <div>
-                  <h3 className="font-black text-xl text-slate-900 tracking-tight">Milestone Deliverable Review</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Milestone Deliverable Review</h3>
                   <p className="text-xs text-slate-500 font-medium">Inspect completed deliverable and verify escrow release details</p>
                 </div>
               </div>
@@ -7039,7 +7042,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
                   <FileText className="w-5 h-5 text-[#2563eb]" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">Transaction Details</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Transaction Details</h3>
                   <p className="text-xs text-slate-500 font-medium">Full database transaction audit record</p>
                 </div>
               </div>

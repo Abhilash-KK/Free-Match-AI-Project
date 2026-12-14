@@ -245,7 +245,7 @@ const AdminProfileView = ({
             {/* Name & Role Badge */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className={`text-3xl sm:text-4xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                <h2 className={`editorial-page-title ${isDark ? 'text-white' : 'text-slate-900'}`}>
                   {profile.displayName}
                 </h2>
                 <span className="px-3.5 py-1.5 rounded-full text-xs font-black uppercase bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5 shadow-2xs">

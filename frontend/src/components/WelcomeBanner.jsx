@@ -17,7 +17,7 @@ const WelcomeBanner = ({
 
       <div className="space-y-1 z-10">
         <p className="text-xs font-bold text-slate-500">{greeting}</p>
-        <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+        <h2 className="editorial-page-title text-slate-900 flex items-center gap-2">
           <span>{userEmailOrName}</span>
         </h2>
         {subtitle && (

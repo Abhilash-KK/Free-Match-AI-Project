@@ -342,7 +342,7 @@ const ClientProfileView = ({
       {/* PAGE HEADER TITLE */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className={`text-2xl sm:text-3xl font-black tracking-tight flex items-center space-x-2.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+          <h2 className={`editorial-page-title flex items-center space-x-2.5 ${isDark ? 'text-white' : 'text-slate-900'}`}>
             <span>Client Enterprise Profile</span>
             <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-500 border border-blue-500/30 text-xs flex items-center justify-center font-extrabold">
               ✓
@@ -945,7 +945,7 @@ const ClientProfileView = ({
           }`}>
             <div className="flex items-center space-x-3 text-red-500">
               <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h3 className="text-base font-black">Remove Profile Picture?</h3>
+              <h3 className="editorial-modal-title">Remove Profile Picture?</h3>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
               Are you sure you want to remove your profile picture? Your profile will revert to the initial-based avatar fallback.

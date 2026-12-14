@@ -103,7 +103,7 @@ export default function FreelancerEarningsView({
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className={`text-2xl sm:text-3xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+          <h1 className={`editorial-page-title ${isDark ? 'text-white' : 'text-slate-900'}`}>
             Earnings & Wallet
           </h1>
           <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-semibold mt-0.5">
@@ -581,7 +581,7 @@ export default function FreelancerEarningsView({
             <div className="flex justify-between items-center border-b pb-3 border-slate-200 dark:border-slate-800">
               <div className="flex items-center space-x-2">
                 <Wallet className="w-5 h-5 text-blue-600" />
-                <h3 className="text-lg font-extrabold">Withdraw Funds to Bank</h3>
+                <h3 className="editorial-modal-title">Withdraw Funds to Bank</h3>
               </div>
               <button
                 onClick={() => setShowWithdrawModal(false)}

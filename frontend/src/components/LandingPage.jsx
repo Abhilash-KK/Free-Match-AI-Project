@@ -206,9 +206,9 @@ const LandingPage = ({ onNavigate }) => {
               <span>Phase 2: AI NLP Skill Matching & GitHub Progress Tracker</span>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight leading-[1.15] font-sans">
+            <h1 className="editorial-hero-title text-slate-900">
               Hire Top Talent with <br className="hidden sm:inline" />
-              <span className="text-[#2563eb]">AI Precision.</span>
+              <span className="text-[#2563eb] font-editorial-italic">AI Precision.</span>
             </h1>
 
             <p className="text-slate-600 text-base sm:text-lg max-w-xl leading-relaxed font-normal">
@@ -328,8 +328,8 @@ const LandingPage = ({ onNavigate }) => {
           <span className="text-xs font-extrabold tracking-widest uppercase text-slate-500">
             The FreeMatch AI Workflow
           </span>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mt-2">
-            How Precision AI Talent Matching Works
+          <h2 className="editorial-section-title text-slate-900 mt-2">
+            How Precision <span className="font-editorial-italic text-[#2563eb]">AI Talent Matching</span> Works
           </h2>
         </div>
 
@@ -425,8 +425,8 @@ const LandingPage = ({ onNavigate }) => {
           <span className="text-xs font-extrabold tracking-widest uppercase text-slate-500">
             OUR GENESIS & INNOVATION TEAM
           </span>
-          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 mt-3 mb-4">
-            Engineered by GigMatrix
+          <h2 className="editorial-section-title text-slate-900 mt-3 mb-4">
+            Engineered by <span className="font-editorial-italic">GigMatrix</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-600 max-w-3xl mx-auto leading-relaxed">
             FreeMatch AI was founded by GigMatrix to revolutionize global freelance collaboration—eliminating manual vetting and micromanagement with deep NLP semantic skill matching and automated GitHub progress tracking.
@@ -507,8 +507,8 @@ const LandingPage = ({ onNavigate }) => {
             <span className="text-xs font-extrabold tracking-widest uppercase text-slate-500">
               Evaluator & Technical Overview
             </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mt-2">
-              Frequently Asked Questions
+            <h2 className="editorial-section-title text-slate-900 mt-2">
+              Frequently Asked <span className="font-editorial-italic">Questions</span>
             </h2>
           </div>
 
@@ -564,8 +564,8 @@ const LandingPage = ({ onNavigate }) => {
           <span className="text-xs font-extrabold tracking-widest uppercase text-slate-500">
             Contact & Support
           </span>
-          <h2 className="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mt-2 mb-3">
-            Get in Touch with the Engineering Team
+          <h2 className="editorial-section-title text-slate-900 mt-2 mb-3">
+            Get in Touch with the <span className="font-editorial-italic text-[#2563eb]">Engineering Team</span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 max-w-xl mx-auto leading-relaxed mb-8">
             Have questions regarding the FreeMatch AI architecture, NLP matching models, or enterprise specs? Reach out directly to the GigMatrix engineering team.
@@ -623,8 +623,8 @@ const LandingPage = ({ onNavigate }) => {
             <span className="inline-block px-3.5 py-1 bg-blue-500/20 border border-blue-400/30 rounded-full text-xs font-extrabold text-blue-200 uppercase tracking-widest mb-4">
               Get Started Today
             </span>
-            <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight mb-4">
-              Ready to Transform Your Freelance Workflow with AI Precision?
+            <h2 className="editorial-section-title mb-4">
+              Ready to Transform Your Freelance Workflow with <span className="font-editorial-italic text-blue-200">AI Precision?</span>
             </h2>
             <p className="text-xs sm:text-base text-blue-100 mb-8 leading-relaxed font-normal">
               Stop searching. Start executing. Connect through AI semantic skill matching and automated progress tracking.
@@ -702,7 +702,7 @@ const LandingPage = ({ onNavigate }) => {
                   <div className="p-2.5 bg-blue-600/10 text-blue-600 border border-blue-200 rounded-2xl">
                     🔒
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900">Privacy Policy</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Privacy Policy</h3>
                 </div>
                 <p className="text-xs sm:text-sm mb-4 leading-relaxed text-slate-600">
                   GigMatrix ("FreeMatch AI") is committed to protecting your personal and professional data. This Privacy Policy governs data collection, NLP analysis, and milestone tracking.
@@ -730,7 +730,7 @@ const LandingPage = ({ onNavigate }) => {
                   <div className="p-2.5 bg-blue-600/10 text-blue-600 border border-blue-200 rounded-2xl">
                     📜
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900">Terms of Service</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Terms of Service</h3>
                 </div>
                 <p className="text-xs sm:text-sm mb-4 leading-relaxed text-slate-600">
                   By registering or using the FreeMatch AI platform operated by GigMatrix, you agree to comply with the following operational terms.
@@ -758,7 +758,7 @@ const LandingPage = ({ onNavigate }) => {
                   <div className="p-2.5 bg-blue-600/10 text-blue-600 border border-blue-200 rounded-2xl">
                     🧠
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900">AI Skill-Matching Engine (NLP)</h3>
+                  <h3 className="editorial-modal-title text-slate-900">AI Skill-Matching Engine (NLP)</h3>
                 </div>
                 <p className="text-sm mb-4 leading-relaxed text-slate-600">
                   Eliminates manual candidate vetting by autonomously matching job descriptions with suitable freelancer profiles using deep semantic NLP text analysis (spaCy & Hugging Face Transformers).
@@ -785,7 +785,7 @@ const LandingPage = ({ onNavigate }) => {
                   <div className="p-2.5 bg-blue-600/10 text-blue-600 border border-blue-200 rounded-2xl">
                     📊
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900">AI Scrum Master & Progress Tracker</h3>
+                  <h3 className="editorial-modal-title text-slate-900">AI Scrum Master & Progress Tracker</h3>
                 </div>
                 <p className="text-sm mb-4 leading-relaxed text-slate-600">
                   Automates daily updates and monitors milestones to ensure transparent delivery without manual micromanagement.
@@ -812,7 +812,7 @@ const LandingPage = ({ onNavigate }) => {
                   <div className="p-2.5 bg-blue-600/10 text-blue-600 border border-blue-200 rounded-2xl">
                     🛡
                   </div>
-                  <h3 className="text-xl font-bold text-slate-900">Milestone Escrow & Fraud Shield</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Milestone Escrow & Fraud Shield</h3>
                 </div>
                 <p className="text-sm mb-4 leading-relaxed text-slate-600">
                   Integrated payment gateways (Stripe / Razorpay) handle credit card processing and operational payment distributions via secure milestone holding escrow structures.

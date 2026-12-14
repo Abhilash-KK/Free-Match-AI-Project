@@ -933,10 +933,13 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
       <html>
       <head>
         <title>FreeMatch AI Contract Document - ${cId}</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 40px; color: #0f172a; line-height: 1.6; }
+          body { font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 40px; color: #0f172a; line-height: 1.6; }
           .header { border-bottom: 3px solid #2563eb; padding-bottom: 20px; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: flex-start; }
-          .brand { color: #2563eb; font-size: 26px; font-weight: 900; letter-spacing: -0.5px; }
+          .brand { font-family: 'Instrument Serif', Georgia, serif; color: #2563eb; font-size: 32px; font-weight: 400; letter-spacing: -0.02em; }
           .sub { color: #64748b; font-size: 12px; font-weight: 700; text-transform: uppercase; margin-top: 4px; letter-spacing: 0.05em; }
           .contract-badge { background: #eff6ff; color: #2563eb; padding: 8px 18px; border-radius: 12px; font-size: 15px; font-weight: 800; border: 1px solid #bfdbfe; }
           .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
@@ -1836,7 +1839,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
                     <FolderKanban className="w-6 h-6 text-blue-600" />
                   </div>
                   <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                    <h2 className="editorial-page-title text-slate-900">
                       My Projects
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 font-medium">
@@ -2103,7 +2106,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
                     💼
                   </div>
                   <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                    <h2 className="editorial-page-title text-slate-900">
                       Marketplace Jobs Feed
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 font-medium">
@@ -2238,7 +2241,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
               {/* Header Banner Section */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-blue-50/80 via-indigo-50/30 to-white p-6 rounded-3xl border border-blue-100/80 shadow-xs">
                 <div>
-                  <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+                  <h2 className="editorial-page-title text-slate-900 flex items-center gap-2.5">
                     <span>My Submitted Proposals & Contracts</span>
                   </h2>
                   <p className="text-xs text-slate-600 mt-1 font-medium">
@@ -2550,7 +2553,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
               {/* PAGE HEADER */}
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Freelancer Work & Earnings Workspace</h2>
+                  <h2 className="editorial-page-title text-slate-900">Freelancer Work & Earnings Workspace</h2>
                   <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
                     Track your active projects, earnings, and current work progress.
                   </p>
@@ -2927,7 +2930,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
               {/* HEADER AREA */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+                  <h2 className="editorial-page-title text-slate-900 flex items-center gap-2.5">
                     <span>My Contracts & Agreements</span>
                   </h2>
                   <p className="text-sm font-semibold text-slate-600 mt-1">
@@ -3228,7 +3231,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
         {showBidModal && selectedJob && (
           <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
             <div className={`p-6 rounded-3xl max-w-xl w-full border max-h-[90vh] overflow-y-auto ${isDark ? 'bg-[#081024] border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
-              <h3 className="text-xl font-bold mb-2">Submit Proposal for {selectedJob.title}</h3>
+              <h3 className="editorial-modal-title mb-2">Submit Proposal for {selectedJob.title}</h3>
               <p className="text-xs text-blue-500 font-bold mb-4">Client: {selectedJob.client} • Posted Budget: {selectedJob.budget}</p>
               <form onSubmit={handleSubmitBid} className="space-y-4">
                 <div>
@@ -3325,7 +3328,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
                     <FolderKanban className="w-6 h-6 stroke-[2.5]" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-black text-slate-900">{selectedMyProjectDetail.title}</h3>
+                    <h3 className="editorial-modal-title text-slate-900">{selectedMyProjectDetail.title}</h3>
                     <div className="flex items-center space-x-2 text-xs font-bold text-blue-600 mt-0.5">
                       <span>Contract ID: {selectedMyProjectDetail.contractId}</span>
                       <span>•</span>
@@ -3495,7 +3498,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
                     <FileText className="w-5 h-5 stroke-[2.5]" />
                   </div>
                   <div>
-                    <h3 className="text-lg font-black text-slate-900">{selectedContractDetail.projectName || selectedContractDetail.project}</h3>
+                    <h3 className="editorial-modal-title text-slate-900">{selectedContractDetail.projectName || selectedContractDetail.project}</h3>
                     <p className="text-xs font-bold text-blue-600">Contract ID: {selectedContractDetail.contractId || selectedContractDetail.id}</p>
                   </div>
                 </div>
@@ -3736,7 +3739,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
                 <LogOut className="w-6 h-6 text-rose-600" />
               </div>
               <div>
-                <h3 className="font-extrabold text-slate-900 text-lg">Are you sure you want to logout?</h3>
+                <h3 className="editorial-modal-title text-slate-900">Are you sure you want to logout?</h3>
                 <p className="text-xs text-slate-700 dark:text-slate-300 font-medium mt-1">You will be redirected back to the FreeMatch AI login screen.</p>
               </div>
               <div className="grid grid-cols-2 gap-3 pt-2">

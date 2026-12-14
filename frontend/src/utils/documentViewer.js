@@ -58,8 +58,11 @@ export function openDocumentViewer(fileObj) {
         <html>
         <head>
           <title>${escapeHtml(fileName)}</title>
+          <link rel="preconnect" href="https://fonts.googleapis.com" />
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+          <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
           <style>
-            body { margin: 0; background: #0f172a; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; color: white; font-family: system-ui, -apple-system, sans-serif; }
+            body { margin: 0; background: #0f172a; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; color: white; font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; }
             .header { padding: 12px 24px; background: #1e293b; width: 100%; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; position: fixed; top: 0; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
             img { max-width: 90%; max-height: 85vh; margin-top: 60px; object-fit: contain; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
             .btn { background: #2563eb; color: white; padding: 8px 18px; border-radius: 8px; text-decoration: none; font-weight: bold; font-size: 13px; }

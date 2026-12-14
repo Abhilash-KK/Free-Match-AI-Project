@@ -1176,7 +1176,7 @@ export default function FreelancerProfileView({
 
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight">{name}</h1>
+                <h1 className="editorial-page-title">{name}</h1>
                 {(profile.verified || profile.verification_status === 'Approved' || profile.verification_status === 'APPROVED') ? (
                   <span onClick={() => setShowVerificationModal(true)} className="px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-xs font-extrabold rounded-full flex items-center space-x-1 cursor-pointer hover:bg-emerald-500/20 transition-all">
                     <BadgeCheck className="w-3.5 h-3.5 text-emerald-400 mr-1" />
@@ -1758,7 +1758,7 @@ export default function FreelancerProfileView({
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className={`p-6 sm:p-8 rounded-3xl max-w-2xl w-full border shadow-2xl space-y-6 ${cardBg}`}>
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-xl font-extrabold text-blue-400">Edit Freelancer Profile</h3>
+              <h3 className="editorial-modal-title text-blue-400">Edit Freelancer Profile</h3>
               <button onClick={() => setActiveModal(null)} className="text-slate-600 dark:text-slate-300 hover:text-white font-bold"><X className="w-5 h-5" /></button>
             </div>
 
@@ -1928,7 +1928,7 @@ export default function FreelancerProfileView({
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={`p-6 sm:p-8 rounded-3xl max-w-lg w-full border shadow-2xl space-y-5 ${cardBg}`}>
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-xl font-extrabold text-blue-400">Edit Technical Skills</h3>
+              <h3 className="editorial-modal-title text-blue-400">Edit Technical Skills</h3>
               <button onClick={() => setActiveModal(null)} className="text-slate-600 dark:text-slate-300 hover:text-white font-bold"><X className="w-5 h-5" /></button>
             </div>
 
@@ -1979,7 +1979,7 @@ export default function FreelancerProfileView({
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className={`p-6 sm:p-8 rounded-3xl max-w-xl w-full border shadow-2xl space-y-5 ${cardBg}`}>
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-xl font-extrabold text-blue-400">{portfolioForm.id ? 'Edit Portfolio Project' : 'Add Portfolio Project'}</h3>
+              <h3 className="editorial-modal-title text-blue-400">{portfolioForm.id ? 'Edit Portfolio Project' : 'Add Portfolio Project'}</h3>
               <button onClick={() => setActiveModal(null)} className="text-slate-600 dark:text-slate-300 hover:text-white font-bold"><X className="w-5 h-5" /></button>
             </div>
 
@@ -2058,7 +2058,7 @@ export default function FreelancerProfileView({
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={`p-6 sm:p-8 rounded-3xl max-w-lg w-full border shadow-2xl space-y-5 ${cardBg}`}>
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-xl font-extrabold text-blue-400">Resume & CV Management</h3>
+              <h3 className="editorial-modal-title text-blue-400">Resume & CV Management</h3>
               <button onClick={() => setActiveModal(null)} className="text-slate-600 dark:text-slate-300 hover:text-white font-bold"><X className="w-5 h-5" /></button>
             </div>
 
@@ -2123,7 +2123,7 @@ export default function FreelancerProfileView({
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={`p-6 sm:p-8 rounded-3xl max-w-md w-full border shadow-2xl space-y-5 ${cardBg}`}>
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-xl font-extrabold text-emerald-400">{certForm.id ? 'Edit Certification' : 'Add Certification'}</h3>
+              <h3 className="editorial-modal-title text-emerald-400">{certForm.id ? 'Edit Certification' : 'Add Certification'}</h3>
               <button onClick={() => setActiveModal(null)} className="text-slate-600 dark:text-slate-300 hover:text-white font-bold"><X className="w-5 h-5" /></button>
             </div>
 
@@ -2182,7 +2182,7 @@ export default function FreelancerProfileView({
       {activeModal === 'education' && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={`p-6 sm:p-8 rounded-3xl max-w-md w-full border shadow-2xl space-y-5 ${cardBg}`}>
-            <h3 className="text-xl font-extrabold text-blue-400">{eduForm.id ? 'Edit Education' : 'Add Education'}</h3>
+            <h3 className="editorial-modal-title text-blue-400">{eduForm.id ? 'Edit Education' : 'Add Education'}</h3>
             <form onSubmit={handleSaveEducation} className="space-y-4">
               <input type="text" placeholder="Degree (e.g. B.S. in Computer Science)" value={eduForm.degree} onChange={e => setEduForm({ ...eduForm, degree: e.target.value })} className="w-full p-3 rounded-xl border border-slate-700 bg-slate-900 text-white text-xs" />
               <input type="text" placeholder="Institution (e.g. Stanford University)" value={eduForm.institution} onChange={e => setEduForm({ ...eduForm, institution: e.target.value })} className="w-full p-3 rounded-xl border border-slate-700 bg-slate-900 text-white text-xs" />
@@ -2199,7 +2199,7 @@ export default function FreelancerProfileView({
       {activeModal === 'experience' && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={`p-6 sm:p-8 rounded-3xl max-w-md w-full border shadow-2xl space-y-5 ${cardBg}`}>
-            <h3 className="text-xl font-extrabold text-blue-400">{expForm.id ? 'Edit Experience' : 'Add Work Experience'}</h3>
+            <h3 className="editorial-modal-title text-blue-400">{expForm.id ? 'Edit Experience' : 'Add Work Experience'}</h3>
             <form onSubmit={handleSaveExperience} className="space-y-4">
               <input type="text" placeholder="Job Title (e.g. Senior Deep Learning Engineer)" value={expForm.role} onChange={e => setExpForm({ ...expForm, role: e.target.value })} className="w-full p-3 rounded-xl border border-slate-700 bg-slate-900 text-white text-xs" />
               <input type="text" placeholder="Company / Client Name" value={expForm.organization} onChange={e => setExpForm({ ...expForm, organization: e.target.value })} className="w-full p-3 rounded-xl border border-slate-700 bg-slate-900 text-white text-xs" />
@@ -2225,7 +2225,7 @@ export default function FreelancerProfileView({
               <div className="w-10 h-10 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-xl font-bold shrink-0">
                 <AlertTriangle className="w-5 h-5 text-rose-400" />
               </div>
-              <h3 className="text-lg font-extrabold text-rose-400">{deleteConfig.title}</h3>
+              <h3 className="editorial-modal-title text-rose-400">{deleteConfig.title}</h3>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed font-medium">{deleteConfig.message}</p>
             <div className="flex justify-end space-x-3 pt-3 border-t border-slate-800">
@@ -2258,7 +2258,7 @@ export default function FreelancerProfileView({
                 <span className="px-2.5 py-0.5 text-xs font-extrabold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                   {projectDetailModal.status}
                 </span>
-                <h3 className="text-xl font-extrabold text-blue-400 mt-1">{projectDetailModal.title}</h3>
+                <h3 className="editorial-modal-title text-blue-400 mt-1">{projectDetailModal.title}</h3>
               </div>
               <button onClick={() => setProjectDetailModal(null)} className="text-slate-600 dark:text-slate-300 hover:text-white text-lg font-bold"><X className="w-5 h-5" /></button>
             </div>
@@ -2300,7 +2300,7 @@ export default function FreelancerProfileView({
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <div className="flex items-center space-x-2">
                 <BadgeCheck className="w-6 h-6 text-emerald-400" />
-                <h3 className="text-lg font-extrabold text-white">Identity Verification</h3>
+                <h3 className="editorial-modal-title text-white">Identity Verification</h3>
               </div>
               <button onClick={() => setShowVerificationModal(false)} className="text-slate-400 hover:text-white cursor-pointer"><X className="w-5 h-5" /></button>
             </div>

@@ -514,7 +514,7 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
                 <span className="inline-block px-3 py-0.5 text-xs font-extrabold tracking-widest text-blue-400 uppercase bg-blue-950/80 border border-blue-800/80 rounded-full mb-1.5">
                   Phase 2: Intelligent Automation
                 </span>
-                <h4 className="text-lg font-bold text-white tracking-tight">Core System Architecture</h4>
+                <h4 className="font-editorial text-2xl text-white">Core System <span className="font-editorial-italic text-blue-300">Architecture</span></h4>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   Natural Language Processing & GitHub REST API integration for transparent execution.
                 </p>
@@ -670,8 +670,8 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
           {mode === 'forgot-password' && (
             <div>
               <div className="text-center mb-6">
-                <h2 className={`text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  Reset Password
+                <h2 className={`editorial-page-title ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  Reset <span className="font-editorial-italic text-[#0d5be1]">Password</span>
                 </h2>
                 <p className={`mt-2 text-xs sm:text-sm font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   Enter your registered work email and your new password.
@@ -800,8 +800,12 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
             <div>
               {/* Title Header */}
               <div className="text-center mb-6">
-                <h2 className={`text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-                  {mode === 'register' ? 'Create Account' : 'Welcome Back'}
+                <h2 className={`editorial-page-title ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  {mode === 'register' ? (
+                    <>Create <span className="font-editorial-italic text-[#0d5be1]">Account</span></>
+                  ) : (
+                    <>Welcome <span className="font-editorial-italic text-[#0d5be1]">Back</span></>
+                  )}
                 </h2>
                 <p className={`mt-2 text-xs sm:text-sm font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   {mode === 'register'
@@ -1203,7 +1207,7 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
                   <div className="p-2.5 bg-blue-600/20 text-blue-500 border border-blue-500/30 rounded-2xl">
                     🔒
                   </div>
-                  <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Privacy Policy</h3>
+                  <h3 className={`editorial-modal-title ${isDark ? 'text-white' : 'text-slate-900'}`}>Privacy Policy</h3>
                 </div>
                 <p className={`text-xs sm:text-sm mb-4 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                   GigMatrix ("FreeMatch AI") is committed to protecting your personal and professional data. This Privacy Policy governs data collection, NLP analysis, and milestone tracking.
@@ -1235,7 +1239,7 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
                   <div className="p-2.5 bg-blue-600/20 text-blue-500 border border-blue-500/30 rounded-2xl">
                     📜
                   </div>
-                  <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Terms of Service</h3>
+                  <h3 className={`editorial-modal-title ${isDark ? 'text-white' : 'text-slate-900'}`}>Terms of Service</h3>
                 </div>
                 <p className={`text-xs sm:text-sm mb-4 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                   By registering or using the FreeMatch AI platform operated by GigMatrix, you agree to comply with the following operational terms.
@@ -1267,7 +1271,7 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
                   <div className="p-2.5 bg-blue-600/20 text-blue-500 border border-blue-500/30 rounded-2xl">
                     🛡
                   </div>
-                  <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>Security Overview</h3>
+                  <h3 className={`editorial-modal-title ${isDark ? 'text-white' : 'text-slate-900'}`}>Security Overview</h3>
                 </div>
                 <p className={`text-sm mb-4 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                   FreeMatch AI incorporates enterprise-grade SSL/TLS 256-bit encryption, tokenized OAuth 2.0 authentication, and PyTorch-based fraud detection to safeguard platform communications.

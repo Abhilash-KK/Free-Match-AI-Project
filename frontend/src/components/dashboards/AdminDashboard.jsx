@@ -1178,7 +1178,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
             
             {/* Header Banner */}
             <div>
-              <h2 className="text-2xl font-bold tracking-tight">Platform Management Console</h2>
+              <h2 className="editorial-page-title">Platform Management <span className="font-editorial-italic text-blue-600">Console</span></h2>
               <p className={`text-sm ${isDark ? 'text-slate-400' : 'text-slate-700 font-medium'}`}>
                 Monitor user verification requests, ecosystem governance, and security audit logs.
               </p>
@@ -1449,7 +1449,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
           <div className="p-8 space-y-6 animate-fadeIn">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-black tracking-tight text-slate-900 flex items-center space-x-2.5">
+                <h2 className="editorial-page-title text-slate-900 flex items-center space-x-2.5">
                   <FileCheck className="w-7 h-7 text-amber-500" />
                   <span>Project Verification Queue</span>
                 </h2>
@@ -1767,7 +1767,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
           <div className="p-8 space-y-6 animate-fadeIn">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center space-x-2.5">
+                <h2 className="editorial-page-title text-slate-900 flex items-center space-x-2.5">
                   <Briefcase className="w-6 h-6 text-blue-600" />
                   <span>Platform Contracts & Projects</span>
                 </h2>
@@ -1971,7 +1971,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
           <div className="p-8 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="text-2xl font-black tracking-tight text-slate-900">Freelancer Identity Verification</h2>
+                <h2 className="editorial-page-title text-slate-900">Freelancer Identity Verification</h2>
                 <p className="text-xs font-semibold text-slate-500 mt-1">
                   Review and verify freelancer identity documents submitted for platform verification.
                 </p>
@@ -2136,7 +2136,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
         {/* USER MODERATION TAB */}
         {activeTab === 'users' && (
           <div className="p-8 space-y-6">
-            <h2 className="text-2xl font-bold tracking-tight">User Account Moderation</h2>
+            <h2 className="editorial-page-title">User Account Moderation</h2>
             <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
               <div className="overflow-x-auto w-full">
                 <table className="w-full text-left text-xs">
@@ -2185,7 +2185,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
           <div className="p-8 space-y-6">
             <div className="flex justify-between items-center">
               <div>
-                <h2 className="text-2xl font-bold tracking-tight">Category Governance</h2>
+                <h2 className="editorial-page-title">Category Governance</h2>
                 <p className="text-xs text-slate-500 font-medium mt-0.5">Manage active project categories available for client project postings.</p>
               </div>
               <button onClick={() => setShowAddCategoryModal(true)} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer">
@@ -2252,7 +2252,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
             <div className="p-8 space-y-6">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                  <h2 className="text-2xl font-bold tracking-tight text-slate-900">Escrow & Revenue Ledger</h2>
+                  <h2 className="editorial-page-title text-slate-900">Escrow & Revenue Ledger</h2>
                   <p className="text-xs text-slate-500 font-semibold mt-0.5">
                     Real-time platform revenue tracking, active escrow holdings, project financial breakdowns, and full audit ledger.
                   </p>
@@ -2684,7 +2684,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
         {/* AUDIT TAB */}
         {activeTab === 'audit' && (
           <div className="p-8 space-y-6">
-            <h2 className="text-2xl font-bold tracking-tight">Security & Audit Logs</h2>
+            <h2 className="editorial-page-title">Security & Audit Logs</h2>
             <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-3">
               {auditLogs.length === 0 ? (
                 <p className="text-xs text-slate-500 font-semibold py-4 text-center">No recent security or audit activity recorded.</p>
@@ -2740,7 +2740,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
         {showAddCategoryModal && (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
             <div className="p-6 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto border bg-white border-slate-200 text-slate-900 shadow-2xl">
-              <h3 className="text-lg font-bold mb-4">Add New Skill Category</h3>
+              <h3 className="editorial-modal-title mb-4">Add New Skill Category</h3>
               <form onSubmit={handleAddCategory} className="space-y-4">
                 <input
                   type="text"
@@ -2768,7 +2768,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <LogOut className="w-5 h-5 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold tracking-tight">Confirm Admin Logout</h3>
+                  <h3 className="editorial-modal-title">Confirm Admin Logout</h3>
                   <p className="text-xs text-slate-600 font-semibold">Sign out of Admin Control Panel</p>
                 </div>
               </div>
@@ -2809,7 +2809,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <XCircle className="w-6 h-6 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold tracking-tight">Reject Project Post</h3>
+                  <h3 className="editorial-modal-title">Reject Project Post</h3>
                   <p className="text-xs text-slate-500 font-semibold">{rejectingProject.title}</p>
                 </div>
               </div>
@@ -2862,7 +2862,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <XCircle className="w-6 h-6 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold tracking-tight">Reject Identity Verification</h3>
+                  <h3 className="editorial-modal-title">Reject Identity Verification</h3>
                   <p className="text-xs text-slate-500 font-semibold">{rejectingVerification.name} ({rejectingVerification.user_id})</p>
                 </div>
               </div>
@@ -2915,7 +2915,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <span className="px-2.5 py-0.5 bg-amber-100 text-amber-800 border border-amber-300 rounded-md text-[10px] font-extrabold uppercase">
                     {selectedProjectDetail.approval_status || 'Pending Review'}
                   </span>
-                  <h3 className="text-xl font-extrabold text-slate-900 mt-1">{selectedProjectDetail.title}</h3>
+                  <h3 className="editorial-modal-title text-slate-900 mt-1">{selectedProjectDetail.title}</h3>
                   <p className="text-xs text-slate-500 font-semibold mt-0.5">
                     Client: <strong className="text-slate-800">{selectedProjectDetail.client}</strong> ({selectedProjectDetail.client_id}) • Posted {selectedProjectDetail.postedDate}
                   </p>
@@ -3018,7 +3018,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                     <FileText className="w-6 h-6 stroke-[2.5]" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-extrabold text-slate-900">Document Verification Preview</h3>
+                    <h3 className="editorial-modal-title text-slate-900">Document Verification Preview</h3>
                     <p className="text-xs text-slate-600 font-bold mt-0.5">
                       Freelancer: <strong className="text-slate-900">{viewingDocumentModal.name}</strong> ({viewingDocumentModal.user_id})
                     </p>
@@ -3163,7 +3163,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                       {selectedContractDetailModal.status || 'Active'}
                     </span>
                   </div>
-                  <h3 className="text-xl font-black text-slate-900 mt-1.5">{selectedContractDetailModal.project_title || selectedContractDetailModal.project_name}</h3>
+                  <h3 className="editorial-modal-title text-slate-900 mt-1.5">{selectedContractDetailModal.project_title || selectedContractDetailModal.project_name}</h3>
                 </div>
                 <button
                   onClick={() => setSelectedContractDetailModal(null)}
@@ -3308,7 +3308,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <AlertTriangle className="w-5 h-5 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-extrabold text-slate-900">Delete Category?</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Delete Category?</h3>
                   <p className="text-xs text-slate-500 font-semibold">{deletingCategoryModal.name}</p>
                 </div>
               </div>
@@ -3361,7 +3361,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <Trash2 className="w-5 h-5 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">Delete Verification?</h3>
+                  <h3 className="editorial-modal-title text-slate-900 dark:text-white">Delete Verification?</h3>
                   <p className="text-xs text-slate-500 font-semibold">{deletingVerification.name || deletingVerification.user_id}</p>
                 </div>
               </div>
@@ -3403,7 +3403,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <XCircle className="w-5 h-5 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-extrabold text-slate-900">Reject Project Document</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Reject Project Document</h3>
                   <p className="text-xs text-slate-500 font-semibold">{rejectingProjDoc.document_name} ({rejectingProjDoc.project_title})</p>
                 </div>
               </div>
@@ -3454,7 +3454,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   <Trash2 className="w-5 h-5 text-rose-600" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-extrabold text-slate-900">Delete Document Record?</h3>
+                  <h3 className="editorial-modal-title text-slate-900">Delete Document Record?</h3>
                   <p className="text-xs text-slate-500 font-semibold">{deletingProjDoc.document_name}</p>
                 </div>
               </div>

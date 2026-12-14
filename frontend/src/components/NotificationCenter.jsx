@@ -150,8 +150,8 @@ const NotificationCenter = ({ userSession, onNavigateTab, onNavigateHome }) => {
           </div>
           <div>
             <div className="flex items-center space-x-3">
-              <h2 className="text-2xl sm:text-3xl font-black text-[#0f172a] tracking-tight">
-                Activity Notifications & Log
+              <h2 className="editorial-page-title text-[#0f172a]">
+                Activity Notifications & <span className="font-editorial-italic text-[#2563eb]">Log</span>
               </h2>
               {unreadCount > 0 && (
                 <span className="px-3 py-0.5 bg-[#2563eb] text-white rounded-full text-xs font-black shadow-2xs">

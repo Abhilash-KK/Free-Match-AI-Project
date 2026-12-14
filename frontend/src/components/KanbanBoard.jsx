@@ -953,7 +953,7 @@ const KanbanBoard = ({ role = 'client', currentUserName = 'Alex Mercer', initial
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-3">
-            <h2 className="text-2xl sm:text-3xl font-black text-[#0f172a] tracking-tight flex items-center gap-2.5">
+            <h2 className="editorial-page-title text-[#0f172a] flex items-center gap-2.5">
               <span className="p-2 rounded-xl bg-blue-100 text-[#2563eb] border border-blue-200 shadow-2xs">
                 {role === 'client' ? <Kanban className="w-6 h-6 stroke-[2.5]" /> : <Workflow className="w-6 h-6 text-emerald-600 stroke-[2.5]" />}
               </span>
@@ -1014,7 +1014,7 @@ const KanbanBoard = ({ role = 'client', currentUserName = 'Alex Mercer', initial
                   {selectedProjectFilter === 'All' ? 'ALL PROJECTS' : 'SELECTED PROJECT'}
                 </span>
               </div>
-              <h3 className="text-2xl font-black text-[#0f172a] tracking-tight flex items-center gap-2.5 pt-0.5">
+              <h3 className="editorial-modal-title text-[#0f172a] flex items-center gap-2.5 pt-0.5">
                 <FolderKanban className="w-6 h-6 text-[#2563eb]" />
                 <span>{projectSummaryData.name}</span>
               </h3>
@@ -1712,7 +1712,7 @@ const KanbanBoard = ({ role = 'client', currentUserName = 'Alex Mercer', initial
             <div className="flex items-center justify-between border-b pb-3 border-slate-200/40">
               <div className="flex items-center space-x-2">
                 <span className="text-xl">📋</span>
-                <h3 className="font-extrabold text-base">Sprint Task Details</h3>
+                <h3 className="editorial-modal-title">Sprint Task Details</h3>
               </div>
               <button 
                 onClick={() => setSelectedTaskDetail(null)}

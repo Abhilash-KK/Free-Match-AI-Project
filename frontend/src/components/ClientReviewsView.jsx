@@ -210,7 +210,7 @@ export default function ClientReviewsView({
               <Star className="w-6 h-6 fill-amber-400 text-amber-400" />
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Client Reviews & Ratings</h1>
+              <h1 className="editorial-page-title">Client Reviews & Ratings</h1>
               <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-medium">
                 View verified feedback from clients based on your completed projects and performance.
               </p>

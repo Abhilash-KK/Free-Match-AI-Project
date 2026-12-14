@@ -240,7 +240,7 @@ const MessagingCenter = ({ userSession, role = 'client', isDark = false, onNavig
               <MessageSquare className="w-5 h-5 text-[#2563eb]" />
             </div>
             <div className="flex items-center space-x-2">
-              <h2 className={`text-xl font-black tracking-tight ${
+              <h2 className={`editorial-modal-title ${
                 isDark ? 'text-white' : 'text-[#0f172a]'
               }`}>Conversations</h2>
               {totalUnreadCount > 0 && (
@@ -380,7 +380,7 @@ const MessagingCenter = ({ userSession, role = 'client', isDark = false, onNavig
             <div className="w-14 h-14 rounded-3xl bg-blue-50 text-[#2563eb] flex items-center justify-center text-2xl font-black border border-blue-100 shadow-2xs">
               <MessageSquare className="w-7 h-7 text-[#2563eb]" />
             </div>
-            <h3 className={`font-black text-lg ${isDark ? 'text-white' : 'text-slate-900'}`}>No Conversations Selected</h3>
+            <h3 className={`font-editorial text-2xl ${isDark ? 'text-white' : 'text-slate-900'}`}>No Conversations Selected</h3>
             <p className={`text-sm font-semibold max-w-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
               Select a conversation thread on the left to start messaging your freelancers or clients.
             </p>

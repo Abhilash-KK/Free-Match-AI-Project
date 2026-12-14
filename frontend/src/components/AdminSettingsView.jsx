@@ -335,7 +335,7 @@ const AdminSettingsView = ({
 
             <div className="space-y-1.5">
               <div className="flex items-center space-x-2">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight">{profile.displayName}</h1>
+                <h1 className="editorial-page-title">{profile.displayName}</h1>
                 <BadgeCheck className="w-6 h-6 text-blue-400 fill-blue-400/20" />
               </div>
 

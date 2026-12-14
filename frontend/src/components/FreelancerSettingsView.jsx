@@ -805,7 +805,7 @@ const FreelancerSettingsView = ({
       {/* HEADER TITLE */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4 border-slate-200 dark:border-slate-800">
         <div>
-          <h2 className={`text-2xl sm:text-3xl font-black tracking-tight flex items-center space-x-2.5 ${labelColor}`}>
+          <h2 className={`editorial-page-title flex items-center space-x-2.5 ${labelColor}`}>
             <span>Freelancer Account & Settings</span>
             <span className="w-6 h-6 rounded-full bg-blue-500/20 text-blue-500 border border-blue-500/30 text-xs flex items-center justify-center font-extrabold">
               ⚙️
@@ -1828,7 +1828,7 @@ const FreelancerSettingsView = ({
           }`}>
             <div className="flex items-center space-x-3 text-amber-600 dark:text-amber-500 border-b pb-3 border-amber-500/20">
               <AlertTriangle className="w-6 h-6 shrink-0" />
-              <h3 className="text-base font-black">Deactivate Your Account?</h3>
+              <h3 className="editorial-modal-title">Deactivate Your Account?</h3>
             </div>
             
             <div className="space-y-3 text-xs">
