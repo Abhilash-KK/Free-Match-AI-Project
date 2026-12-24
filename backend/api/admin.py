@@ -23,6 +23,7 @@ from .models import (
     FreelancerWithdrawal,
     FreelancerIdentityVerification,
     ProjectDocumentVerification,
+    ScrumAssignment,
 )
 
 # Custom Admin Site Branding
@@ -281,3 +282,11 @@ class ProjectDocumentVerificationAdmin(admin.ModelAdmin):
     )
     readonly_fields = ('created_at', 'updated_at')
     ordering = ('-submitted_at',)
+
+
+@admin.register(ScrumAssignment)
+class ScrumAssignmentAdmin(admin.ModelAdmin):
+    list_display = ('id', 'project', 'scrum_master', 'assigned_by', 'assigned_at', 'released_at', 'is_active')
+    list_filter = ('released_at', 'assigned_at')
+    search_fields = ('project__title', 'scrum_master__username', 'scrum_master__email', 'assigned_by__username')
+    ordering = ('-assigned_at',)

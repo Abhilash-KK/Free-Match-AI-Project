@@ -85,5 +85,13 @@ urlpatterns = [
     path('admin/scrum-masters/create/', views.admin_create_scrum_master_api, name='admin_create_scrum_master_api'),
     path('admin/scrum-masters/<int:pk>/toggle-status/', views.admin_toggle_scrum_master_status_api, name='admin_toggle_scrum_master_status_api'),
     path('scrum-master/dashboard/', views.scrum_master_dashboard_api, name='scrum_master_dashboard_api'),
+
+    # PHASE 2 - STAGE 2: SCRUM MASTER PROJECT ASSIGNMENT ROUTES
+    path('admin/scrum-assignment/projects/', views.admin_scrum_assignment_projects_api, name='admin_scrum_assignment_projects_api'),
+    path('admin/projects/<str:project_id>/assign-scrum-master/', views.admin_assign_scrum_master_api, name='admin_assign_scrum_master_api'),
+    path('admin/projects/<str:project_id>/release-scrum-master/', views.admin_release_scrum_master_api, name='admin_release_scrum_master_api'),
+    path('admin/scrum-assignments/', views.admin_scrum_assignments_list_api, name='admin_scrum_assignments_list_api'),
+    path('scrum-master/projects/', views.scrum_master_projects_api, name='scrum_master_projects_api'),
+    path('scrum-master/projects/<str:project_id>/', views.scrum_master_project_detail_api, name='scrum_master_project_detail_api'),
 ]
 

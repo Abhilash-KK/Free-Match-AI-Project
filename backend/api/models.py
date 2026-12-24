@@ -476,6 +476,50 @@ class ProjectDocumentVerification(models.Model):
         return f"Project Doc ({self.document_name}) - {self.project.title} [{self.status}]"
 
 
+class ScrumAssignment(models.Model):
+    """
+    Phase 2 - Stage 2: Tracks Admin assignments of Scrum Masters to approved Projects.
+    Maintains full assignment history while enforcing at most one active assignment per project.
+    """
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='scrum_assignments',
+    )
+    scrum_master = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='scrum_assignments',
+    )
+    assigned_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_scrum_projects',
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-assigned_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['project'],
+                condition=models.Q(released_at__isnull=True),
+                name='unique_active_scrum_assignment_per_project',
+            ),
+        ]
+
+    @property
+    def is_active(self):
+        return self.released_at is None
+
+    def __str__(self):
+        state = 'Active' if self.is_active else 'Released'
+        return f"{self.project.title} -> {self.scrum_master.username} [{state}]"
+
+
 
 
 

@@ -38,7 +38,9 @@ import {
   X,
   UserCog,
   UserPlus,
-  EyeOff
+  EyeOff,
+  FolderKanban,
+  Link2
 } from 'lucide-react';
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || process.env.REACT_APP_API_URL || (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' ? 'https://freematch-ai-backend.onrender.com' : 'http://localhost:8000')).replace(/\/api\/?$/, '');
@@ -150,6 +152,29 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
     password: '',
     bio: '',
   });
+
+  // Scrum Master Project Assignment State (Phase 2 - Stage 2)
+  const [assignableProjects, setAssignableProjects] = useState([]);
+  const [assignmentProjectsSummary, setAssignmentProjectsSummary] = useState({
+    total_approved: 0,
+    assigned: 0,
+    unassigned: 0,
+  });
+  const [scrumAssignments, setScrumAssignments] = useState([]);
+  const [assignmentsSummary, setAssignmentsSummary] = useState({
+    total: 0,
+    active: 0,
+    released: 0,
+  });
+  const [assignmentsLoading, setAssignmentsLoading] = useState(false);
+  const [projectAssignmentFilter, setProjectAssignmentFilter] = useState('all'); // 'all' | 'assigned' | 'unassigned'
+  const [projectAssignmentSearch, setProjectAssignmentSearch] = useState('');
+  const [historyStatusFilter, setHistoryStatusFilter] = useState('all'); // 'all' | 'active' | 'released'
+  const [historySearch, setHistorySearch] = useState('');
+  const [showAssignProjectModal, setShowAssignProjectModal] = useState(false);
+  const [assignSubmitting, setAssignSubmitting] = useState(false);
+  const [releasingProjectId, setReleasingProjectId] = useState(null);
+  const [assignForm, setAssignForm] = useState({ project_id: '', scrum_master_id: '' });
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -355,6 +380,115 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
       fetchScrumMasters();
     }
   }, [fetchScrumMasters, userSession?.token]);
+
+  const fetchScrumAssignmentsData = useCallback(async () => {
+    if (!userSession?.token) return;
+    setAssignmentsLoading(true);
+    try {
+      const [projRes, histRes] = await Promise.all([
+        apiFetch('/api/admin/scrum-assignment/projects/'),
+        apiFetch('/api/admin/scrum-assignments/'),
+      ]);
+      if (projRes && projRes.ok) {
+        const projData = await projRes.json().catch(() => ({}));
+        if (Array.isArray(projData.projects)) {
+          setAssignableProjects(projData.projects);
+        }
+        if (projData.summary) {
+          setAssignmentProjectsSummary(projData.summary);
+        }
+      }
+      if (histRes && histRes.ok) {
+        const histData = await histRes.json().catch(() => ({}));
+        if (Array.isArray(histData.assignments)) {
+          setScrumAssignments(histData.assignments);
+        }
+        if (histData.summary) {
+          setAssignmentsSummary(histData.summary);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load Scrum Master project assignments:', err);
+    } finally {
+      setAssignmentsLoading(false);
+    }
+  }, [apiFetch, userSession?.token]);
+
+  useEffect(() => {
+    if (userSession?.token) {
+      fetchScrumAssignmentsData();
+    }
+  }, [fetchScrumAssignmentsData, userSession?.token]);
+
+  const openAssignProjectModal = (presetProjectId = '', presetScrumMasterId = '') => {
+    setAssignForm({
+      project_id: presetProjectId ? String(presetProjectId) : '',
+      scrum_master_id: presetScrumMasterId ? String(presetScrumMasterId) : '',
+    });
+    setShowAssignProjectModal(true);
+  };
+
+  const handleAssignProject = async (e) => {
+    e.preventDefault();
+    if (!userSession?.token) {
+      setToast({ message: 'Admin authentication token missing. Please sign in again.', type: 'error' });
+      return;
+    }
+    if (!assignForm.project_id || !assignForm.scrum_master_id) {
+      setToast({ message: 'Please select both an approved project and an active Scrum Master.', type: 'error' });
+      return;
+    }
+    setAssignSubmitting(true);
+    try {
+      const res = await apiFetch(`/api/admin/projects/${assignForm.project_id}/assign-scrum-master/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scrum_master_id: assignForm.scrum_master_id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res && res.ok) {
+        setToast({ message: data.message || 'Scrum Master assigned to project successfully!', type: 'success' });
+        setShowAssignProjectModal(false);
+        setAssignForm({ project_id: '', scrum_master_id: '' });
+        fetchScrumMasters();
+        fetchScrumAssignmentsData();
+        fetchAdminData();
+      } else {
+        setToast({ message: data.error || data.detail || 'Failed to assign Scrum Master.', type: 'error' });
+      }
+    } catch (err) {
+      setToast({ message: 'Network error while assigning Scrum Master.', type: 'error' });
+    } finally {
+      setAssignSubmitting(false);
+    }
+  };
+
+  const handleReleaseAssignment = async (projectId, projectTitle) => {
+    if (!userSession?.token || !projectId) return;
+    setReleasingProjectId(projectId);
+    try {
+      const res = await apiFetch(`/api/admin/projects/${projectId}/release-scrum-master/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res && res.ok) {
+        setToast({
+          message: data.message || `Released Scrum Master assignment from '${projectTitle || 'project'}'.`,
+          type: 'info',
+        });
+        fetchScrumMasters();
+        fetchScrumAssignmentsData();
+        fetchAdminData();
+      } else {
+        setToast({ message: data.error || data.detail || 'Failed to release Scrum Master assignment.', type: 'error' });
+      }
+    } catch (err) {
+      setToast({ message: 'Network error while releasing Scrum Master assignment.', type: 'error' });
+    } finally {
+      setReleasingProjectId(null);
+    }
+  };
 
   const handleCreateScrumMaster = async (e) => {
     e.preventDefault();
@@ -2811,51 +2945,82 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
           </div>
         )}
 
-        {/* SCRUM MASTERS MANAGEMENT TAB (PHASE 2 - STAGE 1) */}
+        {/* SCRUM MASTERS MANAGEMENT TAB (PHASE 2 - STAGE 1 & STAGE 2) */}
         {activeTab === 'scrum_masters' && (
           <div className="p-8 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="editorial-page-title text-slate-900 flex items-center space-x-2.5">
                   <UserCog className="w-6 h-6 text-blue-600" />
-                  <span>Scrum Master Accounts</span>
+                  <span>Scrum Masters &amp; Project Assignments</span>
                 </h2>
                 <p className="text-xs text-slate-500 font-medium mt-0.5">
-                  Provision and manage Scrum Master accounts. Public registration is disabled for this role.
+                  Provision Scrum Master accounts and assign them to approved projects while preserving full assignment history.
                 </p>
               </div>
-              <button
-                onClick={() => setShowCreateScrumMasterModal(true)}
-                className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer inline-flex items-center space-x-2 shrink-0"
-              >
-                <UserPlus className="w-4 h-4" />
-                <span>Create Scrum Master</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <button
+                  onClick={() => {
+                    fetchScrumMasters();
+                    fetchScrumAssignmentsData();
+                  }}
+                  className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-extrabold transition-all cursor-pointer inline-flex items-center space-x-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${assignmentsLoading ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  onClick={() => openAssignProjectModal()}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer inline-flex items-center space-x-2"
+                >
+                  <Link2 className="w-4 h-4" />
+                  <span>Assign Project</span>
+                </button>
+                <button
+                  onClick={() => setShowCreateScrumMasterModal(true)}
+                  className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer inline-flex items-center space-x-2"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Create Scrum Master</span>
+                </button>
+              </div>
             </div>
 
             {!userSession?.token && (
               <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
-                Your session is missing a signed Admin token. Please sign out and sign in again to manage Scrum Master accounts.
+                Your session is missing a signed Admin token. Please sign out and sign in again to manage Scrum Master accounts and assignments.
               </div>
             )}
 
-            {/* Summary KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* Account & Assignment Overview KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
               <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
-                <p className="text-xs font-extrabold uppercase text-slate-500">Total Scrum Masters</p>
+                <p className="text-[11px] font-extrabold uppercase text-slate-500">Total Scrum Masters</p>
                 <p className="text-2xl font-black text-slate-900 mt-1">{scrumMasterSummary.total}</p>
               </div>
               <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
-                <p className="text-xs font-extrabold uppercase text-slate-500">Active Accounts</p>
+                <p className="text-[11px] font-extrabold uppercase text-slate-500">Active Accounts</p>
                 <p className="text-2xl font-black text-emerald-600 mt-1">{scrumMasterSummary.active}</p>
               </div>
               <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
-                <p className="text-xs font-extrabold uppercase text-slate-500">Suspended Accounts</p>
+                <p className="text-[11px] font-extrabold uppercase text-slate-500">Suspended Accounts</p>
                 <p className="text-2xl font-black text-rose-600 mt-1">{scrumMasterSummary.suspended}</p>
+              </div>
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+                <p className="text-[11px] font-extrabold uppercase text-slate-500">Approved Projects</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{assignmentProjectsSummary.total_approved}</p>
+              </div>
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+                <p className="text-[11px] font-extrabold uppercase text-slate-500">Active Assignments</p>
+                <p className="text-2xl font-black text-blue-600 mt-1">{assignmentProjectsSummary.assigned}</p>
+              </div>
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+                <p className="text-[11px] font-extrabold uppercase text-slate-500">Awaiting SM</p>
+                <p className="text-2xl font-black text-amber-600 mt-1">{assignmentProjectsSummary.unassigned}</p>
               </div>
             </div>
 
-            {/* Filter & Search Bar */}
+            {/* Filter & Search Bar for Accounts */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center space-x-2">
                 {[
@@ -2882,7 +3047,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   type="text"
                   value={scrumMasterSearch}
                   onChange={(e) => setScrumMasterSearch(e.target.value)}
-                  placeholder="Search name, email, or User ID..."
+                  placeholder="Search Scrum Masters..."
                   className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-500"
                 />
               </div>
@@ -2890,6 +3055,10 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
 
             {/* Scrum Master Roster Table */}
             <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-extrabold text-slate-900">Scrum Master Roster</h3>
+                <span className="text-xs font-bold text-slate-500">{scrumMasters.length} account(s)</span>
+              </div>
               <div className="overflow-x-auto w-full">
                 <table className="w-full text-left text-xs">
                   <thead>
@@ -2935,7 +3104,15 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                             </span>
                           </td>
                           <td className="py-3.5 text-slate-500">{sm.joined}</td>
-                          <td className="py-3.5 text-right">
+                          <td className="py-3.5 text-right space-x-2 whitespace-nowrap">
+                            {sm.status === 'Active' && (
+                              <button
+                                onClick={() => openAssignProjectModal('', sm.id)}
+                                className="px-3 py-1 rounded-xl text-xs cursor-pointer font-bold bg-indigo-50 text-indigo-600 hover:bg-indigo-100"
+                              >
+                                Assign Project
+                              </button>
+                            )}
                             <button
                               onClick={() => handleToggleScrumMasterStatus(sm)}
                               className={`px-3 py-1 rounded-xl text-xs cursor-pointer font-bold ${
@@ -2950,6 +3127,271 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                         </tr>
                       ))
                     )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Approved Projects & Current Scrum Master Assignments */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 flex items-center space-x-2">
+                    <FolderKanban className="w-4 h-4 text-indigo-600" />
+                    <span>Approved Projects &amp; Current Assignments</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Assign an active Scrum Master to any unassigned approved project, or release an active assignment.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'unassigned', label: 'Available' },
+                    { id: 'assigned', label: 'Assigned' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setProjectAssignmentFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all ${
+                        projectAssignmentFilter === tab.id
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                  <div className="relative w-full sm:w-56">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={projectAssignmentSearch}
+                      onChange={(e) => setProjectAssignmentSearch(e.target.value)}
+                      placeholder="Filter projects..."
+                      className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto w-full">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600 font-extrabold uppercase">
+                      <th className="pb-3">Project</th>
+                      <th className="pb-3">Client</th>
+                      <th className="pb-3">Project Status</th>
+                      <th className="pb-3">Assignment Status</th>
+                      <th className="pb-3">Current Scrum Master</th>
+                      <th className="pb-3">Assigned At</th>
+                      <th className="pb-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-bold">
+                    {assignmentsLoading && assignableProjects.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="py-6 text-center text-slate-500 font-semibold">
+                          Loading approved projects...
+                        </td>
+                      </tr>
+                    ) : (() => {
+                      const q = projectAssignmentSearch.trim().toLowerCase();
+                      const filteredProjects = assignableProjects.filter((p) => {
+                        if (projectAssignmentFilter === 'assigned' && !p.is_assigned) return false;
+                        if (projectAssignmentFilter === 'unassigned' && p.is_assigned) return false;
+                        if (!q) return true;
+                        const smName = p.current_assignment?.scrum_master_name || '';
+                        return (
+                          (p.title || '').toLowerCase().includes(q) ||
+                          (p.client_name || '').toLowerCase().includes(q) ||
+                          smName.toLowerCase().includes(q)
+                        );
+                      });
+                      if (filteredProjects.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan="7" className="py-8 text-center text-slate-500 font-semibold">
+                              No approved projects match the selected filter.
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return filteredProjects.map((proj) => (
+                        <tr key={proj.id}>
+                          <td className="py-3.5 text-slate-900">
+                            <p className="font-extrabold">{proj.title}</p>
+                            <p className="text-[11px] text-slate-500 font-medium">{proj.category} • {proj.budget || 'Negotiable'}</p>
+                          </td>
+                          <td className="py-3.5 text-slate-600">{proj.client_name}</td>
+                          <td className="py-3.5">
+                            <span className="px-2.5 py-0.5 rounded-full text-xs bg-slate-100 text-slate-700">
+                              {proj.status}
+                            </span>
+                          </td>
+                          <td className="py-3.5">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs ${
+                                proj.is_assigned
+                                  ? 'bg-blue-50 text-blue-700'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {proj.assignment_status}
+                            </span>
+                          </td>
+                          <td className="py-3.5 text-slate-700">
+                            {proj.current_assignment ? (
+                              <div>
+                                <p className="font-extrabold text-slate-900">{proj.current_assignment.scrum_master_name}</p>
+                                <p className="text-[11px] text-slate-500 font-medium">@{proj.current_assignment.scrum_master_user_id}</p>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400 font-medium">Unassigned</span>
+                            )}
+                          </td>
+                          <td className="py-3.5 text-slate-500">
+                            {proj.current_assignment?.assigned_at_display || '—'}
+                          </td>
+                          <td className="py-3.5 text-right whitespace-nowrap">
+                            {proj.is_assigned ? (
+                              <button
+                                onClick={() => handleReleaseAssignment(proj.id, proj.title)}
+                                disabled={releasingProjectId === proj.id}
+                                className="px-3 py-1.5 rounded-xl text-xs cursor-pointer font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-60"
+                              >
+                                {releasingProjectId === proj.id ? 'Releasing...' : 'Release Assignment'}
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => openAssignProjectModal(proj.id, '')}
+                                className="px-3 py-1.5 rounded-xl text-xs cursor-pointer font-bold bg-blue-600 text-white hover:bg-blue-700"
+                              >
+                                Assign Scrum Master
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ));
+                    })()}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Assignment History Overview & Audit Log */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">Assignment History</h3>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    Complete audit record of active and released Scrum Master assignments ({assignmentsSummary.total} total • {assignmentsSummary.active} active • {assignmentsSummary.released} released).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { id: 'all', label: 'All' },
+                    { id: 'active', label: 'Active' },
+                    { id: 'released', label: 'Released' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setHistoryStatusFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all ${
+                        historyStatusFilter === tab.id
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                  <div className="relative w-full sm:w-56">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={historySearch}
+                      onChange={(e) => setHistorySearch(e.target.value)}
+                      placeholder="Search assignment history..."
+                      className="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-slate-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto w-full">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600 font-extrabold uppercase">
+                      <th className="pb-3">Project</th>
+                      <th className="pb-3">Scrum Master</th>
+                      <th className="pb-3">Assigned By</th>
+                      <th className="pb-3">Assigned At</th>
+                      <th className="pb-3">Released At</th>
+                      <th className="pb-3">Status</th>
+                      <th className="pb-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-bold">
+                    {(() => {
+                      const hq = historySearch.trim().toLowerCase();
+                      const filteredHistory = scrumAssignments.filter((item) => {
+                        if (historyStatusFilter === 'active' && !item.is_active) return false;
+                        if (historyStatusFilter === 'released' && item.is_active) return false;
+                        if (!hq) return true;
+                        return (
+                          (item.project_title || '').toLowerCase().includes(hq) ||
+                          (item.scrum_master_name || '').toLowerCase().includes(hq) ||
+                          (item.scrum_master_email || '').toLowerCase().includes(hq) ||
+                          (item.assigned_by_name || '').toLowerCase().includes(hq)
+                        );
+                      });
+                      if (filteredHistory.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan="7" className="py-8 text-center text-slate-500 font-semibold">
+                              No assignment history records match your current filter.
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return filteredHistory.map((item) => (
+                        <tr key={item.id}>
+                          <td className="py-3.5 text-slate-900">{item.project_title}</td>
+                          <td className="py-3.5 text-slate-700">
+                            <p>{item.scrum_master_name}</p>
+                            <p className="text-[11px] text-slate-500 font-medium">{item.scrum_master_email}</p>
+                          </td>
+                          <td className="py-3.5 text-slate-600">{item.assigned_by_name}</td>
+                          <td className="py-3.5 text-slate-500">{item.assigned_at_display}</td>
+                          <td className="py-3.5 text-slate-500">{item.released_at_display || '—'}</td>
+                          <td className="py-3.5">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs ${
+                                item.is_active
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {item.status}
+                            </span>
+                          </td>
+                          <td className="py-3.5 text-right">
+                            {item.is_active ? (
+                              <button
+                                onClick={() => handleReleaseAssignment(item.project_id, item.project_title)}
+                                disabled={releasingProjectId === item.project_id}
+                                className="px-3 py-1 rounded-xl text-xs cursor-pointer font-bold bg-rose-50 text-rose-600 hover:bg-rose-100 disabled:opacity-60"
+                              >
+                                {releasingProjectId === item.project_id ? 'Releasing...' : 'Release'}
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 font-medium">Archived</span>
+                            )}
+                          </td>
+                        </tr>
+                      ));
+                    })()}
                   </tbody>
                 </table>
               </div>
@@ -3107,6 +3549,90 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                     className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-extrabold cursor-pointer disabled:opacity-60"
                   >
                     {smCreating ? 'Creating...' : 'Create Account'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: ASSIGN SCRUM MASTER TO PROJECT (PHASE 2 - STAGE 2) */}
+        {showAssignProjectModal && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="p-6 sm:p-7 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto border bg-white border-slate-200 text-slate-900 shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="editorial-modal-title">Assign Scrum Master to Project</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowAssignProjectModal(false)}
+                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleAssignProject} className="space-y-4 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1.5">Approved Project *</label>
+                  <select
+                    required
+                    value={assignForm.project_id}
+                    onChange={(e) => setAssignForm((prev) => ({ ...prev, project_id: e.target.value }))}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select an available approved project...</option>
+                    {assignableProjects
+                      .filter((p) => !p.is_assigned || String(p.id) === String(assignForm.project_id))
+                      .map((p) => (
+                        <option key={p.id} value={p.id} disabled={p.is_assigned}>
+                          {p.title} ({p.client_name} • {p.status}){p.is_assigned ? ' [Already Assigned]' : ''}
+                        </option>
+                      ))}
+                  </select>
+                  {assignableProjects.filter((p) => !p.is_assigned).length === 0 && (
+                    <p className="text-[11px] text-amber-600 font-semibold mt-1">
+                      All currently approved projects already have active Scrum Master assignments.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1.5">Active Scrum Master *</label>
+                  <select
+                    required
+                    value={assignForm.scrum_master_id}
+                    onChange={(e) => setAssignForm((prev) => ({ ...prev, scrum_master_id: e.target.value }))}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select an active Scrum Master...</option>
+                    {scrumMasters
+                      .filter((sm) => sm.status === 'Active')
+                      .map((sm) => (
+                        <option key={sm.id} value={sm.id}>
+                          {sm.name} (@{sm.user_id} • {sm.assigned_projects_count} assigned)
+                        </option>
+                      ))}
+                  </select>
+                  {scrumMasters.filter((sm) => sm.status === 'Active').length === 0 && (
+                    <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                      No active Scrum Master accounts available. Create or reactivate one first.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex justify-end space-x-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAssignProjectModal(false)}
+                    className="px-4 py-2 font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={assignSubmitting}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {assignSubmitting ? 'Assigning...' : 'Confirm Assignment'}
                   </button>
                 </div>
               </form>

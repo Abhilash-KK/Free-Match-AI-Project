@@ -11,12 +11,15 @@ from .auth_utils import (
     IsAdminRole,
     IsScrumMasterRole,
     get_user_role,
+    get_active_scrum_assignment,
 )
 from rest_framework.response import Response
 from rest_framework import status
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
+from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 from django.utils.crypto import get_random_string
 from django.utils.timezone import localtime
 from .models import (
@@ -40,7 +43,8 @@ from .models import (
     FreelancerEducation,
     FreelancerCertification,
     FreelancerWithdrawal,
-    ProjectDocumentVerification
+    ProjectDocumentVerification,
+    ScrumAssignment,
 )
 
 from django.utils import timezone
@@ -7984,20 +7988,524 @@ def admin_toggle_scrum_master_status_api(request, pk):
     }, status=status.HTTP_200_OK)
 
 
+def _resolve_project_param(raw_project_id):
+    """Resolve a Project by integer PK or 'proj_<id>' string."""
+    raw = str(raw_project_id or '').strip()
+    if raw.lower().startswith('proj_'):
+        raw = raw[5:]
+    if not raw.isdigit():
+        return None
+    return Project.objects.select_related('client', 'client__profile', 'category').filter(id=int(raw)).first()
+
+
+def _resolve_effective_project_budget(proj):
+    """Resolve authoritative project budget from active contract / accepted proposal / listed budget."""
+    active_contract = (
+        Contract.objects.filter(Q(project=proj) | Q(project_name__iexact=proj.title))
+        .exclude(status__in=['Cancelled', 'Archived', 'Terminated'])
+        .order_by('-created_at')
+        .first()
+    )
+    if active_contract and active_contract.agreed_amount:
+        return active_contract.agreed_amount
+    accepted_proposal = Proposal.objects.filter(project=proj, status='Accepted').order_by('-submitted_at').first()
+    if accepted_proposal and accepted_proposal.bid_amount:
+        return accepted_proposal.bid_amount
+    return proj.budget
+
+
+def _serialize_scrum_assignment(assignment):
+    """Serialize a ScrumAssignment record with full project, SM, and Admin details."""
+    proj = assignment.project
+    sm = assignment.scrum_master
+    sm_prof = getattr(sm, 'profile', None)
+    sm_suspended = (not sm.is_active) or (sm_prof and sm_prof.deactivation_period == 'Suspended by Admin')
+    sm_name = f"{sm.first_name} {sm.last_name}".strip() or sm.username
+    client = proj.client
+    client_name = (f"{client.first_name} {client.last_name}".strip() or client.username) if client else 'Client'
+    admin_user = assignment.assigned_by
+    admin_name = (
+        (f"{admin_user.first_name} {admin_user.last_name}".strip() or admin_user.username)
+        if admin_user
+        else 'Administrator'
+    )
+
+    return {
+        "id": assignment.id,
+        "project_id": proj.id,
+        "project_key": f"proj_{proj.id}",
+        "project_title": proj.title,
+        "project_status": proj.status,
+        "project_approval_status": proj.approval_status,
+        "client_name": client_name,
+        "scrum_master_id": sm.id,
+        "scrum_master_user_id": sm.username,
+        "scrum_master_name": sm_name,
+        "scrum_master_email": sm.email,
+        "scrum_master_status": "Suspended" if sm_suspended else "Active",
+        "assigned_by_id": admin_user.id if admin_user else None,
+        "assigned_by_name": admin_name,
+        "assigned_by_email": admin_user.email if admin_user else '',
+        "assigned_at": assignment.assigned_at.isoformat() if assignment.assigned_at else None,
+        "assigned_at_display": format_ist_datetime(assignment.assigned_at) if assignment.assigned_at else '',
+        "released_at": assignment.released_at.isoformat() if assignment.released_at else None,
+        "released_at_display": format_ist_datetime(assignment.released_at) if assignment.released_at else None,
+        "status": "Active" if assignment.is_active else "Released",
+        "is_active": assignment.is_active,
+    }
+
+
+def _serialize_assigned_project(proj, assignment):
+    """Serialize an assigned Project for the Scrum Master dashboard and project views."""
+    client = proj.client
+    client_prof = getattr(client, 'profile', None) if client else None
+    client_name = (f"{client.first_name} {client.last_name}".strip() or client.username) if client else 'Client'
+    effective_budget = _resolve_effective_project_budget(proj)
+
+    try:
+        skills_list = proj.skills_required if isinstance(proj.skills_required, list) else []
+    except Exception:
+        skills_list = []
+
+    try:
+        progress = proj.get_progress_percentage()
+    except Exception:
+        progress = 0
+
+    return {
+        "id": proj.id,
+        "project_key": f"proj_{proj.id}",
+        "assignment_id": assignment.id,
+        "title": proj.title,
+        "description": proj.description,
+        "abstract": proj.abstract,
+        "category": proj.category.name if proj.category else 'Software Development',
+        "status": proj.status,
+        "approval_status": proj.approval_status,
+        "budget": effective_budget,
+        "duration": proj.duration,
+        "skills": skills_list,
+        "progress": progress,
+        "assigned_at": assignment.assigned_at.isoformat() if assignment.assigned_at else None,
+        "assigned_at_display": format_ist_datetime(assignment.assigned_at) if assignment.assigned_at else '',
+        "created_at": proj.created_at.isoformat() if proj.created_at else None,
+        "created_at_display": format_ist_date(proj.created_at) if proj.created_at else '',
+        "client": {
+            "id": client.id if client else None,
+            "user_id": client.username if client else '',
+            "name": client_name,
+            "email": client.email if client else '',
+            "company": (client_prof.company_name if client_prof and hasattr(client_prof, 'company_name') else '') or '',
+        },
+        "client_name": client_name,
+        "client_email": client.email if client else '',
+    }
+
+
+# ==============================================================================
+# PHASE 2 - STAGE 2: ADMIN SCRUM MASTER PROJECT ASSIGNMENT APIS
+# ==============================================================================
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def admin_scrum_assignment_projects_api(request):
+    """Admin-only: List approved projects with their current Scrum Master assignment status."""
+    search_q = (request.GET.get('search') or '').strip()
+    assignment_filter = (request.GET.get('assignment_status') or 'all').strip().lower()
+
+    projects_qs = (
+        Project.objects.filter(approval_status='Approved')
+        .select_related('client', 'client__profile', 'category')
+        .order_by('-created_at')
+    )
+    if search_q:
+        projects_qs = projects_qs.filter(
+            Q(title__icontains=search_q)
+            | Q(description__icontains=search_q)
+            | Q(client__first_name__icontains=search_q)
+            | Q(client__last_name__icontains=search_q)
+            | Q(client__username__icontains=search_q)
+        )
+
+    projects_list = list(projects_qs)
+    active_map = {}
+    if projects_list:
+        active_assignments = (
+            ScrumAssignment.objects.filter(project__in=projects_list, released_at__isnull=True)
+            .select_related('scrum_master', 'scrum_master__profile', 'assigned_by')
+        )
+        for a in active_assignments:
+            active_map[a.project_id] = a
+
+    results = []
+    assigned_count = 0
+    unassigned_count = 0
+
+    for proj in projects_list:
+        active_a = active_map.get(proj.id)
+        if active_a:
+            assigned_count += 1
+        else:
+            unassigned_count += 1
+
+        if assignment_filter == 'assigned' and not active_a:
+            continue
+        if assignment_filter == 'unassigned' and active_a:
+            continue
+
+        client = proj.client
+        client_name = (f"{client.first_name} {client.last_name}".strip() or client.username) if client else 'Client'
+        try:
+            progress = proj.get_progress_percentage()
+        except Exception:
+            progress = 0
+
+        current_assignment_data = _serialize_scrum_assignment(active_a) if active_a else None
+
+        results.append({
+            "id": proj.id,
+            "project_key": f"proj_{proj.id}",
+            "title": proj.title,
+            "description": proj.description,
+            "category": proj.category.name if proj.category else 'Software Development',
+            "status": proj.status,
+            "approval_status": proj.approval_status,
+            "budget": _resolve_effective_project_budget(proj),
+            "duration": proj.duration,
+            "progress": progress,
+            "client_name": client_name,
+            "client_email": client.email if client else '',
+            "client_user_id": client.username if client else '',
+            "is_assigned": bool(active_a),
+            "assignment_status": "Assigned" if active_a else "Unassigned",
+            "current_assignment": current_assignment_data,
+            "created_at": proj.created_at.isoformat() if proj.created_at else None,
+            "created_at_display": format_ist_date(proj.created_at) if proj.created_at else '',
+        })
+
+    return Response({
+        "projects": results,
+        "count": len(results),
+        "summary": {
+            "total_approved": assigned_count + unassigned_count,
+            "assigned": assigned_count,
+            "unassigned": unassigned_count,
+        },
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def admin_assign_scrum_master_api(request, project_id):
+    """Admin-only: Assign an active Scrum Master to an approved project atomically."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if (proj.approval_status or '').strip() != 'Approved':
+        return Response(
+            {"error": "Only approved projects can be assigned to a Scrum Master."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    data = request.data or {}
+    sm_identifier = (
+        data.get('scrum_master_id')
+        or data.get('scrum_master')
+        or data.get('sm_id')
+        or ''
+    )
+    sm_identifier_str = str(sm_identifier).strip()
+    if not sm_identifier_str:
+        return Response({"error": "scrum_master_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if sm_identifier_str.isdigit():
+        sm_user = User.objects.select_related('profile').filter(id=int(sm_identifier_str)).first()
+    else:
+        sm_user = User.objects.select_related('profile').filter(
+            Q(username__iexact=sm_identifier_str) | Q(email__iexact=sm_identifier_str)
+        ).first()
+
+    if not sm_user:
+        return Response({"error": "Scrum Master account not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if get_user_role(sm_user) != 'scrum_master' or sm_user.is_staff or sm_user.is_superuser:
+        return Response(
+            {"error": "The selected user is not a valid Scrum Master account."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    sm_prof = getattr(sm_user, 'profile', None)
+    is_suspended = (not sm_user.is_active) or (sm_prof and sm_prof.deactivation_period == 'Suspended by Admin')
+    is_deactivated = bool(sm_prof and sm_prof.is_deactivated)
+    if is_suspended or is_deactivated:
+        return Response(
+            {"error": "Suspended or deactivated Scrum Master accounts cannot be assigned to projects."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    admin_user = User.objects.select_related('profile').get(id=request.user.id)
+
+    try:
+        with transaction.atomic():
+            locked_proj = Project.objects.select_for_update().get(id=proj.id)
+            existing_active = (
+                ScrumAssignment.objects.filter(project=locked_proj, released_at__isnull=True)
+                .select_related('scrum_master')
+                .first()
+            )
+            if existing_active:
+                existing_name = (
+                    f"{existing_active.scrum_master.first_name} {existing_active.scrum_master.last_name}".strip()
+                    or existing_active.scrum_master.username
+                )
+                return Response(
+                    {
+                        "error": f"Project '{locked_proj.title}' already has an active Scrum Master ({existing_name}). Release the current assignment first."
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+            assignment = ScrumAssignment.objects.create(
+                project=locked_proj,
+                scrum_master=sm_user,
+                assigned_by=admin_user,
+            )
+    except IntegrityError:
+        return Response(
+            {"error": "This project already has an active Scrum Master assignment."},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    assignment = ScrumAssignment.objects.select_related(
+        'project', 'project__client', 'project__client__profile',
+        'scrum_master', 'scrum_master__profile', 'assigned_by'
+    ).get(id=assignment.id)
+
+    try:
+        sm_display = f"{sm_user.first_name} {sm_user.last_name}".strip() or sm_user.username
+        create_event_notification(
+            sm_user,
+            'scrum_assignment',
+            'New Project Assigned',
+            f"You have been assigned as Scrum Master for project '{proj.title}'.",
+            source_id=f"scrum_assign_{assignment.id}",
+            event_key=f"scrum_assign_{assignment.id}",
+            project_id=str(proj.id),
+            project_name=proj.title,
+            related_user_id=str(admin_user.id),
+            related_user_name=f"{admin_user.first_name} {admin_user.last_name}".strip() or admin_user.username,
+        )
+    except Exception:
+        pass
+
+    return Response(
+        {
+            "message": f"Assigned '{sm_user.username}' to '{proj.title}'.",
+            "assignment": _serialize_scrum_assignment(assignment),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def admin_release_scrum_master_api(request, project_id):
+    """Admin-only: Release the active Scrum Master assignment for a project while preserving history."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    with transaction.atomic():
+        active_assignment = (
+            ScrumAssignment.objects.select_for_update()
+            .filter(project=proj, released_at__isnull=True)
+            .select_related('scrum_master', 'assigned_by')
+            .first()
+        )
+        if not active_assignment:
+            return Response(
+                {"error": "This project does not currently have an active Scrum Master assignment."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        active_assignment.released_at = timezone.now()
+        active_assignment.save(update_fields=['released_at'])
+
+    active_assignment = ScrumAssignment.objects.select_related(
+        'project', 'project__client', 'project__client__profile',
+        'scrum_master', 'scrum_master__profile', 'assigned_by'
+    ).get(id=active_assignment.id)
+
+    try:
+        sm_user = active_assignment.scrum_master
+        create_event_notification(
+            sm_user,
+            'scrum_release',
+            'Project Assignment Released',
+            f"Your Scrum Master assignment for project '{proj.title}' has been released by an administrator.",
+            source_id=f"scrum_release_{active_assignment.id}",
+            event_key=f"scrum_release_{active_assignment.id}",
+            project_id=str(proj.id),
+            project_name=proj.title,
+        )
+    except Exception:
+        pass
+
+    return Response(
+        {
+            "message": f"Released Scrum Master assignment from '{proj.title}'.",
+            "assignment": _serialize_scrum_assignment(active_assignment),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def admin_scrum_assignments_list_api(request):
+    """Admin-only: List full Scrum Master assignment history (active and released)."""
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    search_q = (request.GET.get('search') or '').strip()
+    project_filter = (request.GET.get('project_id') or '').strip()
+    sm_filter = (request.GET.get('scrum_master_id') or '').strip()
+
+    qs = (
+        ScrumAssignment.objects.select_related(
+            'project', 'project__client', 'project__client__profile',
+            'scrum_master', 'scrum_master__profile', 'assigned_by'
+        )
+        .all()
+        .order_by('-assigned_at')
+    )
+
+    if project_filter:
+        proj = _resolve_project_param(project_filter)
+        if proj:
+            qs = qs.filter(project=proj)
+        else:
+            qs = qs.none()
+
+    if sm_filter:
+        if sm_filter.isdigit():
+            qs = qs.filter(scrum_master_id=int(sm_filter))
+        else:
+            qs = qs.filter(scrum_master__username__iexact=sm_filter)
+
+    if search_q:
+        qs = qs.filter(
+            Q(project__title__icontains=search_q)
+            | Q(scrum_master__first_name__icontains=search_q)
+            | Q(scrum_master__last_name__icontains=search_q)
+            | Q(scrum_master__username__icontains=search_q)
+            | Q(scrum_master__email__icontains=search_q)
+            | Q(assigned_by__first_name__icontains=search_q)
+            | Q(assigned_by__last_name__icontains=search_q)
+            | Q(assigned_by__username__icontains=search_q)
+        )
+
+    all_records = list(qs)
+    active_count = sum(1 for a in all_records if a.is_active)
+    released_count = len(all_records) - active_count
+
+    if status_filter == 'active':
+        filtered = [a for a in all_records if a.is_active]
+    elif status_filter == 'released':
+        filtered = [a for a in all_records if not a.is_active]
+    else:
+        filtered = all_records
+
+    return Response({
+        "assignments": [_serialize_scrum_assignment(a) for a in filtered],
+        "count": len(filtered),
+        "summary": {
+            "total": len(all_records),
+            "active": active_count,
+            "released": released_count,
+        },
+    }, status=status.HTTP_200_OK)
+
+
 @api_view(['GET'])
 @authentication_classes([SignedBearerAuthentication, SessionAuthentication])
 @permission_classes([IsAuthenticated, IsScrumMasterRole])
 def scrum_master_dashboard_api(request):
-    """Scrum Master-only: Return authenticated Scrum Master account details and real dashboard counts."""
+    """Scrum Master-only: Return authenticated Scrum Master account details, real counts, and assigned projects."""
     sm_user = User.objects.select_related('profile').get(id=request.user.id)
     sm_data = _serialize_scrum_master(sm_user)
     unread_notifs = Notification.objects.filter(user=sm_user, is_read=False).count()
 
+    active_assignments = list(
+        ScrumAssignment.objects.filter(scrum_master=sm_user, released_at__isnull=True)
+        .select_related('project', 'project__client', 'project__client__profile', 'project__category')
+        .order_by('-assigned_at')
+    )
+    assigned_projects = [_serialize_assigned_project(a.project, a) for a in active_assignments]
+
     return Response({
         "account": sm_data,
         "metrics": {
-            "assigned_projects_count": sm_data['assigned_projects_count'],
+            "assigned_projects_count": len(assigned_projects),
             "unread_notifications_count": unread_notifs,
         },
-        "assigned_projects": [],
+        "assigned_projects": assigned_projects,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_projects_api(request):
+    """Scrum Master-only: List strictly the projects actively assigned to the authenticated Scrum Master."""
+    sm_user = User.objects.select_related('profile').get(id=request.user.id)
+    search_q = (request.GET.get('search') or '').strip()
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+
+    qs = (
+        ScrumAssignment.objects.filter(scrum_master=sm_user, released_at__isnull=True)
+        .select_related('project', 'project__client', 'project__client__profile', 'project__category')
+        .order_by('-assigned_at')
+    )
+
+    if search_q:
+        qs = qs.filter(
+            Q(project__title__icontains=search_q)
+            | Q(project__description__icontains=search_q)
+            | Q(project__client__first_name__icontains=search_q)
+            | Q(project__client__last_name__icontains=search_q)
+            | Q(project__client__username__icontains=search_q)
+        )
+
+    if status_filter and status_filter != 'all':
+        qs = qs.filter(project__status__iexact=status_filter)
+
+    projects = [_serialize_assigned_project(a.project, a) for a in qs]
+    return Response({
+        "projects": projects,
+        "count": len(projects),
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_project_detail_api(request, project_id):
+    """Scrum Master-only: Fetch single project details strictly when actively assigned to request.user."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    return Response({
+        "project": _serialize_assigned_project(proj, assignment),
     }, status=status.HTTP_200_OK)

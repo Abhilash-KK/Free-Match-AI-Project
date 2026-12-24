@@ -115,3 +115,21 @@ class IsScrumMasterRole(BasePermission):
             and request.user.is_authenticated
             and get_user_role(request.user) == 'scrum_master'
         )
+
+
+def get_active_scrum_assignment(user, project):
+    """
+    Return the active ScrumAssignment if `user` is currently assigned as the Scrum Master
+    for `project` (with released_at is None); otherwise return None.
+    """
+    if not user or not getattr(user, 'is_authenticated', False) or project is None:
+        return None
+    if get_user_role(user) != 'scrum_master':
+        return None
+    from .models import ScrumAssignment
+    return (
+        ScrumAssignment.objects
+        .select_related('project', 'project__client', 'project__client__profile', 'scrum_master', 'scrum_master__profile', 'assigned_by')
+        .filter(project=project, scrum_master=user, released_at__isnull=True)
+        .first()
+    )
