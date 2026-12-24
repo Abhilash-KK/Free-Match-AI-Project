@@ -29,6 +29,7 @@ import {
   FileText,
   MoreVertical,
   Check,
+  Calendar,
 } from 'lucide-react';
 
 const NotificationCenter = ({ userSession, onNavigateTab, onNavigateHome }) => {
@@ -118,6 +119,8 @@ const NotificationCenter = ({ userSession, onNavigateTab, onNavigateHome }) => {
         return { icon: FolderKanban, bg: 'bg-blue-50', text: 'text-[#2563eb]', border: 'border-blue-100', badgeBg: 'bg-blue-100/90 text-blue-700 border-blue-200', label: 'Project' };
       case 'task':
         return { icon: CheckCircle2, bg: 'bg-amber-50', text: 'text-amber-600', border: 'border-amber-100', badgeBg: 'bg-amber-100/90 text-amber-700 border-amber-200', label: 'Task' };
+      case 'meeting':
+        return { icon: Calendar, bg: 'bg-indigo-50', text: 'text-indigo-600', border: 'border-indigo-100', badgeBg: 'bg-indigo-100/90 text-indigo-700 border-indigo-200', label: 'Meeting' };
       case 'message':
         return { icon: MessageCircle, bg: 'bg-blue-50', text: 'text-[#2563eb]', border: 'border-blue-100', badgeBg: 'bg-blue-100/90 text-blue-700 border-blue-200', label: 'Message' };
       default:

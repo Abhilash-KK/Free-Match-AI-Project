@@ -5,6 +5,7 @@ import Toast from '../Toast';
 import KanbanBoard from '../KanbanBoard';
 import NotificationCenter from '../NotificationCenter';
 import MessagingCenter from '../MessagingCenter';
+import MeetingsWorkspace from '../MeetingsWorkspace';
 import FreelancerProfileView from '../FreelancerProfileView';
 import ClientProfileView from '../ClientProfileView';
 import ClientSettingsView from '../ClientSettingsView';
@@ -61,7 +62,8 @@ import {
   CreditCard,
   Calendar,
   Info,
-  XCircle
+  XCircle,
+  Video
 } from 'lucide-react';
 
 // Module-level static demo defaults (only used when logged in as demo_client)
@@ -2361,6 +2363,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
               {[
                 { id: 'contracts', label: 'Contracts', icon: FileText },
                 { id: 'kanban', label: 'Sprint Task Board', icon: Kanban },
+                { id: 'meetings', label: 'Project Meetings', icon: Video },
                 { id: 'payments', label: 'Payments & Escrow', icon: ShieldCheck },
                 { id: 'reviews', label: 'Reviews', icon: Star }
               ].map(item => {
@@ -5387,6 +5390,15 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
               </div>
             </div>
           </div>
+        )}
+
+        {/* TAB: PROJECT MEETINGS & JITSI VIDEO CALLS */}
+        {activeTab === 'meetings' && (
+          <MeetingsWorkspace
+            role="client"
+            userSession={userSession}
+            onToast={setToast}
+          />
         )}
 
         {/* TAB 11: NOTIFICATIONS & ACTIVITY LOG */}

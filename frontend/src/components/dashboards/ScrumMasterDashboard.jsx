@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Toast from '../Toast';
 import NotificationCenter from '../NotificationCenter';
+import MeetingsWorkspace from '../MeetingsWorkspace';
 import { fetchNotifications } from '../../utils/notificationService';
 import { getInitials } from '../../utils/avatarUtils';
 import {
@@ -40,6 +41,7 @@ import {
   Edit3,
   AlertTriangle,
   CheckSquare,
+  Video,
 } from 'lucide-react';
 
 const BACKEND_URL = (
@@ -720,6 +722,7 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
     { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
     { id: 'projects', label: 'Assigned Projects', icon: FolderKanban, badge: metrics.assigned_projects_count || null },
     { id: 'sprints_tasks', label: 'Sprints & Tasks', icon: Layers, badge: alertBadgeCount || null },
+    { id: 'meetings', label: 'Meetings', icon: Video },
     { id: 'team', label: 'Team Members', icon: Users, badge: metrics.total_team_members_count || null },
     { id: 'activities', label: 'Project Activity', icon: Activity },
     { id: 'messages', label: 'Project Chat', icon: MessageSquare, badge: metrics.unread_messages_count || null },
@@ -1325,6 +1328,13 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
                             >
                               <Layers className="w-3.5 h-3.5" />
                               <span>Sprints &amp; Board</span>
+                            </button>
+                            <button
+                              onClick={() => handleJumpToWorkspaceTab(proj, 'meetings')}
+                              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 cursor-pointer"
+                            >
+                              <Video className="w-3.5 h-3.5" />
+                              <span>Meetings</span>
                             </button>
                             <button
                               onClick={() => handleJumpToWorkspaceTab(proj, 'team')}
@@ -2346,6 +2356,19 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
               </>
             )}
           </div>
+        )}
+
+        {/* MEETINGS TAB (PHASE 2 - STAGE 5) */}
+        {activeTab === 'meetings' && (
+          <MeetingsWorkspace
+            role="scrum_master"
+            userSession={userSession}
+            assignedProjects={assignedProjects}
+            workspaceProjectId={workspaceProjectId}
+            onSelectProjectId={(pid) => setWorkspaceProjectId(pid)}
+            onToast={setToast}
+            onRefreshParent={loadDashboardData}
+          />
         )}
 
         {/* NOTIFICATIONS TAB */}

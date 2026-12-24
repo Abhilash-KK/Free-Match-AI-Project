@@ -129,6 +129,18 @@ class IsFreelancerRole(BasePermission):
         )
 
 
+class IsClientRole(BasePermission):
+    """Allow access only to authenticated Client users."""
+    message = 'Client privileges are required for this action.'
+
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and get_user_role(request.user) == 'client'
+        )
+
+
 def get_active_scrum_assignment(user, project):
     """
     Return the active ScrumAssignment if `user` is currently assigned as the Scrum Master

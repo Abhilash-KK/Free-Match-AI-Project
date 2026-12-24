@@ -18,6 +18,10 @@ from .models import (
     ScrumAssignment,
     Sprint,
     ScrumTask,
+    Meeting,
+    MeetingAttendance,
+    MeetingMinute,
+    MeetingActionItem,
 )
 
 
@@ -1403,3 +1407,427 @@ class ScrumMasterStage4Tests(APITestCase):
         self.assertEqual(p1_put.status_code, status.HTTP_200_OK)
         self.milestone_1.refresh_from_db()
         self.assertEqual(self.milestone_1.status, 'In Progress')
+
+
+class ScrumMasterStage5Tests(APITestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='admin_stage5',
+            email='admin5@freematch.ai',
+            password='Password123!',
+            first_name='Stage5',
+            last_name='Admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        UserProfile.objects.create(user=self.admin_user, role='admin', verified=True)
+
+        self.client_a = User.objects.create_user(
+            username='client_s5_a',
+            email='client5a@freematch.ai',
+            password='ClientPass123!',
+            first_name='ClientA',
+            last_name='Owner',
+        )
+        UserProfile.objects.create(user=self.client_a, role='client', verified=True)
+
+        self.client_b = User.objects.create_user(
+            username='client_s5_b',
+            email='client5b@freematch.ai',
+            password='ClientPass123!',
+            first_name='ClientB',
+            last_name='Other',
+        )
+        UserProfile.objects.create(user=self.client_b, role='client', verified=True)
+
+        self.fl_a = User.objects.create_user(
+            username='fl_s5_a',
+            email='fl5a@freematch.ai',
+            password='FreelancerPass123!',
+            first_name='FreelancerA',
+            last_name='Hired',
+        )
+        UserProfile.objects.create(user=self.fl_a, role='freelancer', verified=True)
+
+        self.fl_b = User.objects.create_user(
+            username='fl_s5_b',
+            email='fl5b@freematch.ai',
+            password='FreelancerPass123!',
+            first_name='FreelancerB',
+            last_name='External',
+        )
+        UserProfile.objects.create(user=self.fl_b, role='freelancer', verified=True)
+
+        self.sm_a = User.objects.create_user(
+            username='sm_s5_a',
+            email='sm5a@freematch.ai',
+            password='ScrumPass123!',
+            first_name='Meera',
+            last_name='Scrum',
+        )
+        UserProfile.objects.create(user=self.sm_a, role='scrum_master', verified=True)
+
+        self.sm_b = User.objects.create_user(
+            username='sm_s5_b',
+            email='sm5b@freematch.ai',
+            password='ScrumPass123!',
+            first_name='Kiran',
+            last_name='Scrum',
+        )
+        UserProfile.objects.create(user=self.sm_b, role='scrum_master', verified=True)
+
+        self.category = SkillCategory.objects.create(name='Agile Delivery')
+
+        self.proj_a = Project.objects.create(
+            client=self.client_a,
+            category=self.category,
+            title='Stage5 Core App',
+            description='Video conferencing project',
+            budget='₹20,000',
+            duration='1 Month',
+            approval_status='Approved',
+            status='In Progress',
+        )
+        self.proj_b = Project.objects.create(
+            client=self.client_b,
+            category=self.category,
+            title='Stage5 External App',
+            description='Unrelated client project',
+            budget='₹10,000',
+            duration='2 Weeks',
+            approval_status='Approved',
+            status='In Progress',
+        )
+
+        self.contract_a = Contract.objects.create(
+            contract_id='FMCT-S5-A',
+            project=self.proj_a,
+            client=self.client_a,
+            freelancer=self.fl_a,
+            freelancer_name='FreelancerA Hired',
+            project_name=self.proj_a.title,
+            status='Active',
+            agreed_amount='₹20,000',
+        )
+        self.contract_b = Contract.objects.create(
+            contract_id='FMCT-S5-B',
+            project=self.proj_b,
+            client=self.client_b,
+            freelancer=self.fl_b,
+            freelancer_name='FreelancerB External',
+            project_name=self.proj_b.title,
+            status='Active',
+            agreed_amount='₹10,000',
+        )
+
+        ScrumAssignment.objects.create(project=self.proj_a, scrum_master=self.sm_a, assigned_by=self.admin_user)
+        ScrumAssignment.objects.create(project=self.proj_b, scrum_master=self.sm_b, assigned_by=self.admin_user)
+
+        today = timezone.localdate()
+        self.sprint_a = Sprint.objects.create(
+            project=self.proj_a,
+            created_by=self.sm_a,
+            name='Stage5 Sprint 1',
+            start_date=today,
+            end_date=today + timedelta(days=10),
+            status='Active',
+        )
+        self.task_a = ScrumTask.objects.create(
+            project=self.proj_a,
+            sprint=self.sprint_a,
+            assigned_freelancer=self.fl_a,
+            created_by=self.sm_a,
+            title='Prepare Demo Build',
+            status='In Progress',
+        )
+
+    def _login(self, identifier, password, role):
+        res = self.client.post(
+            '/api/auth/login/',
+            {'identifier': identifier, 'password': password, 'role': role},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        return res.data['token']
+
+    def test_meeting_scheduling_validation_duplicates_conflicts_and_notifications(self):
+        sm_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
+
+        today = timezone.localdate()
+        future_day = (today + timedelta(days=2)).isoformat()
+        past_day = (today - timedelta(days=2)).isoformat()
+
+        # Reject past date
+        self.assertEqual(
+            self.client.post(
+                f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+                {
+                    'title': 'Past Sync',
+                    'meeting_type': 'Daily Scrum',
+                    'meeting_date': past_day,
+                    'start_time': '10:00',
+                    'end_time': '10:30',
+                },
+                format='json',
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Reject end_time <= start_time
+        self.assertEqual(
+            self.client.post(
+                f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+                {
+                    'title': 'Reversed Time',
+                    'meeting_type': 'Daily Scrum',
+                    'meeting_date': future_day,
+                    'start_time': '14:00',
+                    'end_time': '13:30',
+                },
+                format='json',
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Reject inviting an external/uncontracted user (fl_b belongs to proj_b)
+        self.assertEqual(
+            self.client.post(
+                f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+                {
+                    'title': 'Invalid Invitees',
+                    'meeting_type': 'Daily Scrum',
+                    'meeting_date': future_day,
+                    'start_time': '10:00',
+                    'end_time': '10:30',
+                    'invited_participant_ids': [self.fl_b.id],
+                },
+                format='json',
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Reject SM scheduling on unassigned project proj_b -> 403
+        self.assertEqual(
+            self.client.post(
+                f'/api/scrum-master/projects/{self.proj_b.id}/meetings/',
+                {
+                    'title': 'Unauthorized Project Meeting',
+                    'meeting_type': 'Daily Scrum',
+                    'meeting_date': future_day,
+                    'start_time': '10:00',
+                    'end_time': '10:30',
+                },
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Valid meeting creation invites client_a & fl_a and sends notifications
+        create_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Sprint 1 Planning',
+                'meeting_type': 'Sprint Planning',
+                'agenda': 'Review backlog and assign milestones',
+                'meeting_date': future_day,
+                'start_time': '10:00',
+                'end_time': '11:00',
+                'invited_participant_ids': [self.client_a.id, self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        mt = create_res.data['meeting']
+        room_name = mt['room_name']
+        self.assertTrue(room_name.startswith(f'freematch-p{self.proj_a.id}-'))
+        self.assertEqual(mt['status'], 'Scheduled')
+
+        # Notifications created for invited Client & Freelancer (exactly 1 invite each)
+        self.assertEqual(
+            Notification.objects.filter(user=self.client_a, notification_type='meeting', source_id=f"meeting_{mt['id']}").count(),
+            1,
+        )
+        self.assertEqual(
+            Notification.objects.filter(user=self.fl_a, notification_type='meeting', source_id=f"meeting_{mt['id']}").count(),
+            1,
+        )
+
+        # Reject duplicate room identifier -> 409 Conflict
+        dup_room_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Duplicate Room Test',
+                'meeting_type': 'Daily Scrum',
+                'meeting_date': future_day,
+                'start_time': '15:00',
+                'end_time': '15:30',
+                'room_name': room_name,
+            },
+            format='json',
+        )
+        self.assertEqual(dup_room_res.status_code, status.HTTP_409_CONFLICT)
+
+        # Reject overlapping schedule conflict for same participant -> 400
+        conflict_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Overlapping Meeting',
+                'meeting_type': 'Other',
+                'meeting_date': future_day,
+                'start_time': '10:30',
+                'end_time': '11:30',
+                'invited_participant_ids': [self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(conflict_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Edit meeting & cancel meeting notify participants
+        upd_res = self.client.patch(
+            f"/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt['id']}/",
+            {'agenda': 'Updated planning agenda'},
+            format='json',
+        )
+        self.assertEqual(upd_res.status_code, status.HTTP_200_OK)
+
+        cancel_res = self.client.post(
+            f"/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt['id']}/cancel/"
+        )
+        self.assertEqual(cancel_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(cancel_res.data['meeting']['status'], 'Cancelled')
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.fl_a,
+                notification_type='meeting',
+                title__startswith='Meeting Cancelled:',
+            ).exists()
+        )
+
+    def test_participant_access_attendance_minutes_and_action_items(self):
+        today_str = timezone.localdate().isoformat()
+        sm_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
+
+        create_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Daily Scrum Check-in',
+                'meeting_type': 'Daily Scrum',
+                'agenda': 'Track sprint progress and blockers',
+                'meeting_date': today_str,
+                'start_time': '09:00',
+                'end_time': '09:30',
+                'invited_participant_ids': [self.client_a.id, self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        mt_id = create_res.data['meeting']['id']
+
+        # Unauthenticated requests rejected
+        self.client.credentials()
+        self.assertIn(
+            self.client.post(f'/api/meetings/{mt_id}/join/').status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+        # Client B (not owner of proj_a) & Freelancer B (not contracted on proj_a) CANNOT view or join -> 403
+        for uname, pw, role in [
+            ('client_s5_b', 'ClientPass123!', 'client'),
+            ('fl_s5_b', 'FreelancerPass123!', 'freelancer'),
+            ('sm_s5_b', 'ScrumPass123!', 'scrum_master'),
+        ]:
+            self.client.credentials()
+            tok = self._login(uname, pw, role)
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {tok}')
+            self.assertEqual(self.client.get(f'/api/meetings/{mt_id}/').status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(self.client.post(f'/api/meetings/{mt_id}/join/').status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(self.client.get(f'/api/meetings/{mt_id}/minutes/').status_code, status.HTTP_403_FORBIDDEN)
+
+        # Contracted Freelancer A views meeting in /api/meetings/my/, joins, and leaves -> attendance recorded
+        fl_tok = self._login('fl_s5_a', 'FreelancerPass123!', 'freelancer')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {fl_tok}')
+
+        my_fl = self.client.get('/api/meetings/my/')
+        self.assertEqual(my_fl.status_code, status.HTTP_200_OK)
+        self.assertEqual([m['id'] for m in my_fl.data['meetings']], [mt_id])
+
+        join_fl = self.client.post(f'/api/meetings/{mt_id}/join/')
+        self.assertEqual(join_fl.status_code, status.HTTP_200_OK)
+        self.assertEqual(join_fl.data['jitsi']['room_name'], create_res.data['meeting']['room_name'])
+        self.assertEqual(join_fl.data['attendance']['status'], 'Joined')
+        self.assertIsNotNone(join_fl.data['attendance']['joined_at'])
+        self.assertEqual(join_fl.data['meeting']['status'], 'Ongoing')
+
+        leave_fl = self.client.post(f'/api/meetings/{mt_id}/leave/')
+        self.assertEqual(leave_fl.status_code, status.HTTP_200_OK)
+        self.assertEqual(leave_fl.data['attendance']['status'], 'Left')
+        self.assertIsNotNone(leave_fl.data['attendance']['left_at'])
+
+        # Freelancer CANNOT schedule meetings or author minutes -> 403
+        self.assertEqual(
+            self.client.post(
+                f'/api/meetings/{mt_id}/minutes/',
+                {'summary': 'Unauthorized edit'},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Client A views & joins own project meeting, cannot edit minutes
+        cl_tok = self._login('client_s5_a', 'ClientPass123!', 'client')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {cl_tok}')
+        my_cl = self.client.get('/api/meetings/my/')
+        self.assertEqual([m['id'] for m in my_cl.data['meetings']], [mt_id])
+        self.assertEqual(self.client.post(f'/api/meetings/{mt_id}/join/').status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.post(f'/api/meetings/{mt_id}/minutes/', {'summary': 'Client write'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Scrum Master writes manual minutes, creates Action Item linked to ScrumTask, updates attendance
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
+        min_res = self.client.post(
+            f'/api/meetings/{mt_id}/minutes/',
+            {
+                'summary': 'Reviewed sprint velocity and demo milestone.',
+                'discussion_points': 'API endpoints completed; frontend testing pending.',
+                'decisions_made': 'Freeze schema before Friday demo.',
+            },
+            format='json',
+        )
+        self.assertEqual(min_res.status_code, status.HTTP_201_CREATED)
+
+        ai_deadline = (timezone.localdate() + timedelta(days=3)).isoformat()
+        ai_res = self.client.post(
+            f'/api/meetings/{mt_id}/action-items/',
+            {
+                'title': 'Finalize Demo Script',
+                'responsible_person_id': self.fl_a.id,
+                'scrum_task_id': self.task_a.id,
+                'deadline': ai_deadline,
+            },
+            format='json',
+        )
+        self.assertEqual(ai_res.status_code, status.HTTP_201_CREATED)
+        ai_id = ai_res.data['action_item']['id']
+        self.assertEqual(ai_res.data['action_item']['scrum_task_id'], self.task_a.id)
+
+        # Client A can view recorded minutes & action items
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {cl_tok}')
+        view_min = self.client.get(f'/api/meetings/{mt_id}/minutes/')
+        self.assertEqual(view_min.status_code, status.HTTP_200_OK)
+        self.assertEqual(view_min.data['minutes']['decisions_made'], 'Freeze schema before Friday demo.')
+        self.assertEqual(len(view_min.data['action_items']), 1)
+
+        # Responsible Freelancer A can update Action Item status, Client A cannot
+        self.assertEqual(
+            self.client.patch(f'/api/meetings/{mt_id}/action-items/{ai_id}/', {'status': 'Completed'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {fl_tok}')
+        self.assertEqual(
+            self.client.patch(f'/api/meetings/{mt_id}/action-items/{ai_id}/', {'status': 'Completed'}, format='json').status_code,
+            status.HTTP_200_OK,
+        )

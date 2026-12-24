@@ -5,6 +5,7 @@ import Toast from '../Toast';
 import KanbanBoard from '../KanbanBoard';
 import NotificationCenter from '../NotificationCenter';
 import MessagingCenter from '../MessagingCenter';
+import MeetingsWorkspace from '../MeetingsWorkspace';
 import FreelancerProfileView from '../FreelancerProfileView';
 import FreelancerSettingsView from '../FreelancerSettingsView';
 import FreelancerIdentityVerificationView from '../FreelancerIdentityVerificationView';
@@ -49,7 +50,8 @@ import {
   XCircle,
   AlertTriangle,
   ExternalLink,
-  RefreshCw
+  RefreshCw,
+  Video
 } from 'lucide-react';
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || process.env.REACT_APP_API_URL || (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' ? 'https://freematch-ai-backend.onrender.com' : 'http://localhost:8000')).replace(/\/api\/?$/, '');
@@ -1311,6 +1313,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
               <p className="px-3 text-xs font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-1.5">MANAGEMENT</p>
               {[
                 { id: 'tasks', label: 'Sprint Task Board', icon: Kanban },
+                { id: 'meetings', label: 'Project Meetings', icon: Video },
                 { id: 'earnings', label: 'Earnings & Wallet', icon: Wallet },
                 { id: 'contracts', label: 'Contracts', icon: FileText }
               ].map(item => {
@@ -3423,6 +3426,15 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
             </div>
           );
         })()}
+
+        {/* TAB: PROJECT MEETINGS & JITSI VIDEO CALLS */}
+        {activeTab === 'meetings' && (
+          <MeetingsWorkspace
+            role="freelancer"
+            userSession={userSession}
+            onToast={setToast}
+          />
+        )}
 
         {/* TAB: MESSAGES CHAT WORKSPACE */}
         {activeTab === 'messages' && (

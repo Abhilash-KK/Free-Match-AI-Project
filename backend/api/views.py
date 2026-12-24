@@ -11,6 +11,7 @@ from .auth_utils import (
     IsAdminRole,
     IsScrumMasterRole,
     IsFreelancerRole,
+    IsClientRole,
     get_user_role,
     get_active_scrum_assignment,
 )
@@ -49,13 +50,17 @@ from .models import (
     Sprint,
     ScrumTask,
     ScrumTaskUpdate,
+    Meeting,
+    MeetingAttendance,
+    MeetingMinute,
+    MeetingActionItem,
 )
 
 from django.utils import timezone
 from django.utils.timezone import localtime
 
-import re, calendar
-from datetime import datetime, timedelta, date
+import re, calendar, secrets, hmac, hashlib, base64
+from datetime import datetime, timedelta, date, time as dt_time
 
 def format_ist_datetime(dt, fmt="%b %d, %Y, %I:%M %p"):
     if not dt:
@@ -8485,6 +8490,23 @@ def _get_project_activities(proj, assignment, contracts=None, viewer_user=None):
                 "timestamp_display": format_ist_datetime(st_dt),
             })
 
+    events.extend([])
+    proj_meetings = list(Meeting.objects.filter(project=proj).order_by('-meeting_date', '-start_time'))
+    for mt in proj_meetings:
+        mt_dt = mt.updated_at or mt.created_at
+        if mt_dt:
+            events.append({
+                "id": f"meeting_{mt.id}",
+                "category": "project",
+                "title": f"Meeting: {mt.title} ({mt.status})",
+                "description": f"{mt.meeting_type} scheduled for {mt.meeting_date.isoformat()} ({mt.start_time.strftime('%H:%M')} - {mt.end_time.strftime('%H:%M')} {mt.timezone_name}).",
+                "status_badge": mt.status,
+                "project_id": proj.id,
+                "project_title": proj.title,
+                "timestamp": mt_dt.isoformat(),
+                "timestamp_display": format_ist_datetime(mt_dt),
+            })
+
     events.sort(key=lambda e: e.get('timestamp') or '', reverse=True)
 
     return {
@@ -10114,6 +10136,1126 @@ def scrum_master_task_comment_api(request, project_id, task_id):
 
 
 # ==============================================================================
+# PHASE 2 - STAGE 5: MEETING MANAGEMENT & JITSI INTEGRATION APIS
+# ==============================================================================
+
+VALID_MEETING_TYPES = (
+    'Daily Scrum',
+    'Sprint Planning',
+    'Sprint Review',
+    'Sprint Retrospective',
+    'Project Discussion',
+    'Other',
+)
+VALID_MEETING_STATUSES = ('Scheduled', 'Ongoing', 'Completed', 'Cancelled')
+VALID_ATTENDANCE_STATUSES = ('Invited', 'Joined', 'Present', 'Left', 'Absent')
+VALID_ACTION_ITEM_STATUSES = ('Open', 'In Progress', 'Completed', 'Blocked')
+
+
+def _parse_time_field(raw_val):
+    """Parse HH:MM or HH:MM:SS time string or datetime.time object cleanly."""
+    if raw_val is None:
+        return None
+    if isinstance(raw_val, dt_time):
+        return raw_val
+    text = str(raw_val).strip()
+    if not text:
+        return None
+    for fmt in ('%H:%M:%S', '%H:%M'):
+        try:
+            return datetime.strptime(text[:8], fmt).time()
+        except ValueError:
+            continue
+    return None
+
+
+def _b64url_encode(data_bytes):
+    return base64.urlsafe_b64encode(data_bytes).rstrip(b'=').decode('ascii')
+
+
+def _build_jitsi_jwt(domain, room_name, user, is_moderator=False):
+    """
+    Build a signed HS256 Jitsi JWT ONLY if JITSI_APP_ID and JITSI_APP_SECRET are configured
+    in backend environment variables. Never exposes secrets to frontend.
+    """
+    app_id = os.environ.get('JITSI_APP_ID', '').strip()
+    app_secret = os.environ.get('JITSI_APP_SECRET', '').strip()
+    if not app_id or not app_secret:
+        return None
+
+    now_epoch = int(timezone.now().timestamp())
+    header = {"alg": "HS256", "typ": "JWT"}
+    display_name = f"{user.first_name} {user.last_name}".strip() or user.username
+    payload = {
+        "aud": "jitsi",
+        "iss": app_id,
+        "sub": domain,
+        "room": room_name,
+        "exp": now_epoch + 7200,
+        "nbf": now_epoch - 30,
+        "moderator": bool(is_moderator),
+        "context": {
+            "user": {
+                "id": str(user.id),
+                "name": display_name,
+                "email": user.email or '',
+                "moderator": bool(is_moderator),
+            }
+        },
+    }
+    signing_input = (
+        _b64url_encode(json.dumps(header, separators=(',', ':')).encode('utf-8'))
+        + '.'
+        + _b64url_encode(json.dumps(payload, separators=(',', ':')).encode('utf-8'))
+    )
+    signature = hmac.new(
+        app_secret.encode('utf-8'),
+        signing_input.encode('ascii'),
+        hashlib.sha256,
+    ).digest()
+    return f"{signing_input}.{_b64url_encode(signature)}"
+
+
+def _get_jitsi_join_config(meeting, user):
+    """Return Jitsi connection config strictly for an already-authorized participant."""
+    domain = os.environ.get('JITSI_DOMAIN', 'meet.jit.si').strip() or 'meet.jit.si'
+    is_mod = get_user_role(user) == 'scrum_master'
+    jwt_token = _build_jitsi_jwt(domain, meeting.room_name, user, is_moderator=is_mod)
+    display_name = f"{user.first_name} {user.last_name}".strip() or user.username
+    return {
+        "jitsi_domain": domain,
+        "room_name": meeting.room_name,
+        "display_name": display_name,
+        "email": user.email or '',
+        "jwt": jwt_token,
+        "is_moderator": is_mod if jwt_token else False,
+        "jitsi_security_mode": "jwt_authenticated" if jwt_token else "public_domain_unauthenticated",
+        "security_notice": (
+            "Authenticated Jitsi JWT room enabled."
+            if jwt_token
+            else "FreeMatch AI enforces project membership before joining or recording attendance, but public meet.jit.si does not enforce server-side room authentication or lobby moderation without a self-hosted Jitsi JWT deployment."
+        ),
+    }
+
+
+def _authorize_meeting_access(user, meeting):
+    """
+    Verify server-side DB project membership and role permissions for `meeting`.
+    Returns (is_authorized: bool, is_manager: bool, denial_reason: str).
+    """
+    if not user or not getattr(user, 'is_authenticated', False) or not meeting:
+        return (False, False, "Authentication is required.")
+
+    role = get_user_role(user)
+    proj = meeting.project
+    if role == 'scrum_master':
+        if get_active_scrum_assignment(user, proj):
+            return (True, True, "")
+        return (False, False, "You are not actively assigned as Scrum Master for this project.")
+
+    if role == 'client':
+        if proj.client_id and proj.client_id == user.id:
+            return (True, False, "")
+        return (False, False, "Clients can only access meetings belonging to their own projects.")
+
+    if role == 'freelancer':
+        if user.id in _get_contracted_freelancer_ids(proj):
+            return (True, False, "")
+        return (False, False, "Freelancers can only access meetings for projects where they hold a valid contract.")
+
+    return (False, False, "You do not have permission to access this project meeting.")
+
+
+def _get_allowed_meeting_project_users(proj, sm_user=None):
+    """Return dict of {user_id: User} allowed to participate in meetings for `proj`."""
+    allowed = {}
+    if proj.client:
+        allowed[proj.client.id] = proj.client
+    for fl_id in _get_contracted_freelancer_ids(proj):
+        u = User.objects.filter(id=fl_id).select_related('profile').first()
+        if u:
+            allowed[u.id] = u
+    active_a = ScrumAssignment.objects.filter(project=proj, released_at__isnull=True).select_related('scrum_master', 'scrum_master__profile').first()
+    if active_a and active_a.scrum_master:
+        allowed[active_a.scrum_master.id] = active_a.scrum_master
+    elif sm_user:
+        allowed[sm_user.id] = sm_user
+    return allowed
+
+
+def _generate_unique_room_name(proj):
+    for _ in range(10):
+        candidate = f"freematch-p{proj.id}-{secrets.token_hex(6)}"
+        if not Meeting.objects.filter(room_name=candidate).exists():
+            return candidate
+    return f"freematch-p{proj.id}-{secrets.token_hex(10)}"
+
+
+def _notify_meeting_participants(meeting, event_kind, actor_user):
+    """
+    Notify invited Client and Freelancers (never duplicate same event for same user)
+    using the existing Notification model & create_event_notification helper.
+    """
+    recipients = list(meeting.invited_participants.all())
+    # Also ensure project client is notified if invited, or contracted invited users
+    time_window = f"{meeting.start_time.strftime('%H:%M')} - {meeting.end_time.strftime('%H:%M')} ({meeting.timezone_name})"
+    date_str = meeting.meeting_date.isoformat()
+
+    if event_kind == 'created':
+        title_text = f"Meeting Scheduled: {meeting.title}"
+        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' on {date_str} at {time_window}."
+        key_prefix = f"MEETING_INVITE_{meeting.id}"
+    elif event_kind == 'updated':
+        title_text = f"Meeting Updated: {meeting.title}"
+        body_text = f"{meeting.meeting_type} details updated: {date_str} at {time_window} (Status: {meeting.status})."
+        key_prefix = f"MEETING_UPD_{meeting.id}_{int(timezone.now().timestamp())}"
+    elif event_kind == 'cancelled':
+        title_text = f"Meeting Cancelled: {meeting.title}"
+        body_text = f"{meeting.meeting_type} scheduled for {date_str} at {time_window} has been cancelled."
+        key_prefix = f"MEETING_CANCEL_{meeting.id}"
+    else:
+        return
+
+    actor_name = f"{actor_user.first_name} {actor_user.last_name}".strip() or actor_user.username
+    for rec in recipients:
+        if actor_user and rec.id == actor_user.id:
+            continue
+        try:
+            create_event_notification(
+                user=rec,
+                notification_type='meeting',
+                title=title_text[:200],
+                message=body_text,
+                source_id=f"meeting_{meeting.id}",
+                event_key=f"{rec.id}:{key_prefix}",
+                project_id=str(meeting.project_id),
+                project_name=meeting.project.title,
+                related_user_id=str(actor_user.id) if actor_user else '',
+                related_user_name=actor_name,
+            )
+        except Exception:
+            pass
+
+
+def _serialize_meeting_attendance(att):
+    p = att.participant
+    return {
+        "id": att.id,
+        "participant_id": p.id,
+        "user_id": p.username,
+        "name": f"{p.first_name} {p.last_name}".strip() or p.username,
+        "email": p.email,
+        "role": get_user_role(p),
+        "status": att.status,
+        "joined_at": att.joined_at.isoformat() if att.joined_at else None,
+        "joined_at_display": format_ist_datetime(att.joined_at) if att.joined_at else None,
+        "left_at": att.left_at.isoformat() if att.left_at else None,
+        "left_at_display": format_ist_datetime(att.left_at) if att.left_at else None,
+    }
+
+
+def _serialize_action_item(item):
+    resp = item.responsible_person
+    resp_name = (
+        (f"{resp.first_name} {resp.last_name}".strip() or resp.username)
+        if resp
+        else 'Unassigned'
+    )
+    return {
+        "id": item.id,
+        "meeting_id": item.meeting_id,
+        "project_id": item.project_id,
+        "scrum_task_id": item.scrum_task_id,
+        "scrum_task_title": item.scrum_task.title if item.scrum_task else None,
+        "title": item.title,
+        "description": item.description,
+        "responsible_person_id": resp.id if resp else None,
+        "responsible_person_user_id": resp.username if resp else None,
+        "responsible_person_name": resp_name,
+        "deadline": item.deadline.isoformat() if item.deadline else None,
+        "status": item.status,
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+    }
+
+
+def _serialize_meeting(meeting, include_records=False):
+    creator = meeting.created_by
+    creator_name = (
+        (f"{creator.first_name} {creator.last_name}".strip() or creator.username)
+        if creator
+        else 'Scrum Master'
+    )
+    participants = [
+        {
+            "id": u.id,
+            "user_id": u.username,
+            "name": f"{u.first_name} {u.last_name}".strip() or u.username,
+            "email": u.email,
+            "role": get_user_role(u),
+        }
+        for u in meeting.invited_participants.select_related('profile').all()
+    ]
+    attendance_qs = meeting.attendance_records.select_related('participant', 'participant__profile').all()
+    attendance_list = [_serialize_meeting_attendance(a) for a in attendance_qs]
+
+    minutes_obj = getattr(meeting, 'minutes', None)
+    minutes_data = None
+    if minutes_obj:
+        author = minutes_obj.updated_by or minutes_obj.created_by
+        minutes_data = {
+            "id": minutes_obj.id,
+            "summary": minutes_obj.summary,
+            "discussion_points": minutes_obj.discussion_points,
+            "decisions_made": minutes_obj.decisions_made,
+            "updated_by_name": (f"{author.first_name} {author.last_name}".strip() or author.username) if author else 'Scrum Master',
+            "updated_at": minutes_obj.updated_at.isoformat() if minutes_obj.updated_at else None,
+            "updated_at_display": format_ist_datetime(minutes_obj.updated_at) if minutes_obj.updated_at else '',
+        }
+
+    action_items_list = [
+        _serialize_action_item(it)
+        for it in meeting.action_items.select_related('responsible_person', 'scrum_task').all()
+    ]
+
+    payload = {
+        "id": meeting.id,
+        "project_id": meeting.project_id,
+        "project_title": meeting.project.title if meeting.project else '',
+        "title": meeting.title,
+        "description": meeting.description,
+        "agenda": meeting.agenda,
+        "meeting_type": meeting.meeting_type,
+        "meeting_date": meeting.meeting_date.isoformat() if meeting.meeting_date else None,
+        "start_time": meeting.start_time.strftime('%H:%M') if meeting.start_time else None,
+        "end_time": meeting.end_time.strftime('%H:%M') if meeting.end_time else None,
+        "timezone": meeting.timezone_name,
+        "room_name": meeting.room_name,
+        "status": meeting.status,
+        "created_by_id": meeting.created_by_id,
+        "created_by_name": creator_name,
+        "invited_participants": participants,
+        "participants_count": len(participants),
+        "attendance_count": sum(1 for a in attendance_list if a['status'] in ('Joined', 'Present', 'Left')),
+        "has_minutes": bool(minutes_data),
+        "action_items_count": len(action_items_list),
+        "created_at": meeting.created_at.isoformat() if meeting.created_at else None,
+        "updated_at": meeting.updated_at.isoformat() if meeting.updated_at else None,
+    }
+    if include_records:
+        payload["attendance"] = attendance_list
+        payload["minutes"] = minutes_data
+        payload["action_items"] = action_items_list
+    return payload
+
+
+def _find_participant_schedule_conflict(participant_ids, meeting_date, start_time, end_time, exclude_meeting_id=None):
+    """Return (conflicting_meeting, user) if any participant already has an overlapping Scheduled/Ongoing meeting."""
+    if not participant_ids:
+        return (None, None)
+    qs = Meeting.objects.filter(
+        status__in=['Scheduled', 'Ongoing'],
+        meeting_date=meeting_date,
+        start_time__lt=end_time,
+        end_time__gt=start_time,
+    ).filter(
+        Q(created_by_id__in=participant_ids) | Q(invited_participants__id__in=participant_ids)
+    ).distinct()
+    if exclude_meeting_id is not None:
+        qs = qs.exclude(id=exclude_meeting_id)
+    conflict = qs.first()
+    if not conflict:
+        return (None, None)
+    conflict_user = None
+    if conflict.created_by_id in participant_ids:
+        conflict_user = conflict.created_by
+    else:
+        conflict_user = conflict.invited_participants.filter(id__in=participant_ids).first()
+    return (conflict, conflict_user)
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_meetings_api(request, project_id):
+    """Scrum Master-only: List or schedule project meetings for an actively assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    allowed_map = _get_allowed_meeting_project_users(proj, request.user)
+
+    if request.method == 'GET':
+        status_filter = (request.GET.get('status') or 'all').strip().lower()
+        date_filter = (request.GET.get('date') or '').strip()
+        search_q = (request.GET.get('search') or '').strip().lower()
+
+        all_meetings = list(
+            Meeting.objects.filter(project=proj)
+            .select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
+            .prefetch_related('invited_participants', 'invited_participants__profile', 'attendance_records', 'attendance_records__participant', 'action_items', 'action_items__responsible_person', 'action_items__scrum_task')
+            .order_by('-meeting_date', '-start_time')
+        )
+
+        overview = {
+            "total": len(all_meetings),
+            "scheduled": sum(1 for m in all_meetings if m.status == 'Scheduled'),
+            "ongoing": sum(1 for m in all_meetings if m.status == 'Ongoing'),
+            "completed": sum(1 for m in all_meetings if m.status == 'Completed'),
+            "cancelled": sum(1 for m in all_meetings if m.status == 'Cancelled'),
+        }
+
+        filtered = []
+        for m in all_meetings:
+            if status_filter != 'all' and m.status.lower() != status_filter:
+                continue
+            if date_filter and m.meeting_date.isoformat() != date_filter:
+                continue
+            if search_q and search_q not in (m.title or '').lower() and search_q not in (m.agenda or '').lower():
+                continue
+            filtered.append(m)
+
+        project_tasks = [
+            {"id": st.id, "title": st.title, "status": st.status}
+            for st in ScrumTask.objects.filter(project=proj).order_by('-created_at')
+        ]
+
+        allowed_participants = [
+            {
+                "id": u.id,
+                "user_id": u.username,
+                "name": f"{u.first_name} {u.last_name}".strip() or u.username,
+                "email": u.email,
+                "role": get_user_role(u),
+            }
+            for u in allowed_map.values()
+        ]
+
+        return Response({
+            "project_id": proj.id,
+            "project_title": proj.title,
+            "meetings": [_serialize_meeting(m, include_records=True) for m in filtered],
+            "overview": overview,
+            "allowed_participants": allowed_participants,
+            "project_tasks": project_tasks,
+        }, status=status.HTTP_200_OK)
+
+    # POST: Schedule a new meeting
+    data = request.data or {}
+    title = (data.get('title') or '').strip()
+    description = (data.get('description') or '').strip()
+    agenda = (data.get('agenda') or '').strip()
+    meeting_type = (data.get('meeting_type') or 'Daily Scrum').strip()
+    meeting_date = _parse_date_field(data.get('meeting_date'))
+    start_time = _parse_time_field(data.get('start_time'))
+    end_time = _parse_time_field(data.get('end_time'))
+    tz_name = (data.get('timezone') or 'Asia/Kolkata').strip() or 'Asia/Kolkata'
+    requested_status = (data.get('status') or 'Scheduled').strip()
+    custom_room = (data.get('room_name') or '').strip()
+
+    if not title:
+        return Response({"error": "Meeting title is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting_type not in VALID_MEETING_TYPES:
+        return Response(
+            {"error": f"Invalid meeting_type. Must be one of: {', '.join(VALID_MEETING_TYPES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if requested_status not in VALID_MEETING_STATUSES:
+        return Response(
+            {"error": f"Invalid meeting status. Must be one of: {', '.join(VALID_MEETING_STATUSES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not meeting_date:
+        return Response({"error": "Valid meeting_date (YYYY-MM-DD) is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting_date < timezone.localdate() and requested_status in ('Scheduled', 'Ongoing'):
+        return Response(
+            {"error": "Cannot schedule a new meeting in the past."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not start_time or not end_time:
+        return Response({"error": "Valid start_time and end_time (HH:MM) are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if end_time <= start_time:
+        return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if custom_room:
+        if Meeting.objects.filter(room_name=custom_room).exists():
+            return Response(
+                {"error": "Duplicate meeting room identifier. Please use a unique room name."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        room_name = custom_room
+    else:
+        room_name = _generate_unique_room_name(proj)
+
+    raw_invited = data.get('invited_participant_ids')
+    invited_users = []
+    if raw_invited is not None:
+        if not isinstance(raw_invited, list):
+            return Response({"error": "invited_participant_ids must be a list of user IDs."}, status=status.HTTP_400_BAD_REQUEST)
+        for uid in raw_invited:
+            uid_str = str(uid).strip()
+            if not uid_str.isdigit() or int(uid_str) not in allowed_map:
+                return Response(
+                    {"error": f"User '{uid}' is not an authorized member of project '{proj.title}'."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            invited_users.append(allowed_map[int(uid_str)])
+    else:
+        invited_users = [u for u in allowed_map.values() if u.id != request.user.id]
+
+    if request.user.id in allowed_map and request.user not in invited_users:
+        invited_users.append(request.user)
+
+    check_participant_ids = [u.id for u in invited_users]
+    if requested_status in ('Scheduled', 'Ongoing'):
+        conflict, conflict_u = _find_participant_schedule_conflict(
+            check_participant_ids, meeting_date, start_time, end_time
+        )
+        if conflict:
+            c_name = (
+                f"{conflict_u.first_name} {conflict_u.last_name}".strip() or conflict_u.username
+                if conflict_u
+                else 'a participant'
+            )
+            return Response(
+                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' ({conflict.start_time.strftime('%H:%M')} - {conflict.end_time.strftime('%H:%M')}) on {meeting_date.isoformat()}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    try:
+        meeting = Meeting.objects.create(
+            project=proj,
+            title=title,
+            description=description,
+            agenda=agenda,
+            meeting_type=meeting_type,
+            meeting_date=meeting_date,
+            start_time=start_time,
+            end_time=end_time,
+            timezone_name=tz_name,
+            room_name=room_name,
+            created_by=request.user,
+            status=requested_status,
+        )
+    except IntegrityError:
+        return Response({"error": "Duplicate meeting room identifier."}, status=status.HTTP_409_CONFLICT)
+
+    meeting.invited_participants.set(invited_users)
+    for u in invited_users:
+        MeetingAttendance.objects.get_or_create(
+            meeting=meeting,
+            participant=u,
+            defaults={"status": "Invited"},
+        )
+
+    _notify_meeting_participants(meeting, 'created', request.user)
+    return Response(
+        {
+            "message": f"Meeting '{meeting.title}' scheduled successfully.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['GET', 'PATCH', 'PUT'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_meeting_detail_api(request, project_id, meeting_id):
+    """Scrum Master-only: View or update a scheduled meeting for an actively assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    meeting = Meeting.objects.filter(id=meeting_id, project=proj).first()
+    if not meeting:
+        return Response({"error": "Meeting not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response({"meeting": _serialize_meeting(meeting, include_records=True)}, status=status.HTTP_200_OK)
+
+    data = request.data or {}
+    new_title = str(data.get('title') if 'title' in data else meeting.title).strip()
+    new_desc = str(data.get('description') if 'description' in data else meeting.description).strip()
+    new_agenda = str(data.get('agenda') if 'agenda' in data else meeting.agenda).strip()
+    new_type = str(data.get('meeting_type') if 'meeting_type' in data else meeting.meeting_type).strip()
+    new_status = str(data.get('status') if 'status' in data else meeting.status).strip()
+    new_date = _parse_date_field(data.get('meeting_date')) if 'meeting_date' in data else meeting.meeting_date
+    new_start = _parse_time_field(data.get('start_time')) if 'start_time' in data else meeting.start_time
+    new_end = _parse_time_field(data.get('end_time')) if 'end_time' in data else meeting.end_time
+    new_tz = str(data.get('timezone') if 'timezone' in data else meeting.timezone_name).strip() or 'Asia/Kolkata'
+
+    if not new_title:
+        return Response({"error": "Meeting title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_type not in VALID_MEETING_TYPES:
+        return Response({"error": f"Invalid meeting_type."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status not in VALID_MEETING_STATUSES:
+        return Response({"error": f"Invalid meeting status."}, status=status.HTTP_400_BAD_REQUEST)
+    if not new_date or not new_start or not new_end:
+        return Response({"error": "Valid meeting_date, start_time, and end_time are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_end <= new_start:
+        return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
+
+    allowed_map = _get_allowed_meeting_project_users(proj, request.user)
+    if 'invited_participant_ids' in data:
+        raw_invited = data.get('invited_participant_ids')
+        if not isinstance(raw_invited, list):
+            return Response({"error": "invited_participant_ids must be a list."}, status=status.HTTP_400_BAD_REQUEST)
+        invited_users = []
+        for uid in raw_invited:
+            uid_str = str(uid).strip()
+            if not uid_str.isdigit() or int(uid_str) not in allowed_map:
+                return Response(
+                    {"error": f"User '{uid}' is not an authorized member of project '{proj.title}'."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            invited_users.append(allowed_map[int(uid_str)])
+        if request.user.id in allowed_map and request.user not in invited_users:
+            invited_users.append(request.user)
+    else:
+        invited_users = list(meeting.invited_participants.all())
+
+    if new_status in ('Scheduled', 'Ongoing'):
+        conflict, conflict_u = _find_participant_schedule_conflict(
+            [u.id for u in invited_users], new_date, new_start, new_end, exclude_meeting_id=meeting.id
+        )
+        if conflict:
+            c_name = (
+                f"{conflict_u.first_name} {conflict_u.last_name}".strip() or conflict_u.username
+                if conflict_u
+                else 'a participant'
+            )
+            return Response(
+                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' on {new_date.isoformat()}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    old_status = meeting.status
+    meeting.title = new_title
+    meeting.description = new_desc
+    meeting.agenda = new_agenda
+    meeting.meeting_type = new_type
+    meeting.status = new_status
+    meeting.meeting_date = new_date
+    meeting.start_time = new_start
+    meeting.end_time = new_end
+    meeting.timezone_name = new_tz
+    meeting.save()
+
+    if 'invited_participant_ids' in data:
+        meeting.invited_participants.set(invited_users)
+        for u in invited_users:
+            MeetingAttendance.objects.get_or_create(
+                meeting=meeting,
+                participant=u,
+                defaults={"status": "Invited"},
+            )
+
+    notify_kind = 'cancelled' if (new_status == 'Cancelled' and old_status != 'Cancelled') else 'updated'
+    _notify_meeting_participants(meeting, notify_kind, request.user)
+
+    return Response(
+        {
+            "message": f"Meeting '{meeting.title}' updated.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_cancel_meeting_api(request, project_id, meeting_id):
+    """Scrum Master-only: Cancel a scheduled/ongoing meeting and notify participants."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    meeting = Meeting.objects.filter(id=meeting_id, project=proj).first()
+    if not meeting:
+        return Response({"error": "Meeting not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+    if meeting.status == 'Cancelled':
+        return Response({"error": "Meeting is already cancelled."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting.status == 'Completed':
+        return Response({"error": "Completed meetings cannot be cancelled."}, status=status.HTTP_400_BAD_REQUEST)
+
+    meeting.status = 'Cancelled'
+    meeting.save(update_fields=['status', 'updated_at'])
+    _notify_meeting_participants(meeting, 'cancelled', request.user)
+
+    return Response(
+        {
+            "message": f"Meeting '{meeting.title}' cancelled.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def my_meetings_api(request):
+    """Return meetings accessible strictly to the authenticated user (Client, contracted Freelancer, or assigned SM)."""
+    role = get_user_role(request.user)
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    project_filter = (request.GET.get('project_id') or '').strip()
+
+    if role == 'scrum_master':
+        proj_ids = list(
+            ScrumAssignment.objects.filter(scrum_master=request.user, released_at__isnull=True)
+            .values_list('project_id', flat=True)
+        )
+    elif role == 'client':
+        proj_ids = list(Project.objects.filter(client=request.user).values_list('id', flat=True))
+    elif role == 'freelancer':
+        fl_contracts = Contract.objects.filter(
+            Q(freelancer=request.user)
+            | Q(freelancer_id_str__iexact=request.user.username)
+            | Q(freelancer_id_str__iexact=request.user.email)
+        ).exclude(status__in=['Cancelled', 'Archived', 'Terminated'])
+        proj_ids = list({c.project_id for c in fl_contracts if c.project_id})
+    else:
+        return Response({"error": "Meetings are available only to Clients, Freelancers, and Scrum Masters."}, status=status.HTTP_403_FORBIDDEN)
+
+    if project_filter:
+        resolved = _resolve_project_param(project_filter)
+        if resolved and resolved.id in proj_ids:
+            proj_ids = [resolved.id]
+        else:
+            proj_ids = []
+
+    qs = (
+        Meeting.objects.filter(project_id__in=proj_ids)
+        .select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
+        .prefetch_related('invited_participants', 'invited_participants__profile', 'attendance_records', 'attendance_records__participant', 'action_items', 'action_items__responsible_person', 'action_items__scrum_task')
+        .order_by('-meeting_date', '-start_time')
+    )
+    all_meetings = list(qs)
+    overview = {
+        "total": len(all_meetings),
+        "scheduled": sum(1 for m in all_meetings if m.status == 'Scheduled'),
+        "ongoing": sum(1 for m in all_meetings if m.status == 'Ongoing'),
+        "completed": sum(1 for m in all_meetings if m.status == 'Completed'),
+        "cancelled": sum(1 for m in all_meetings if m.status == 'Cancelled'),
+    }
+
+    filtered = [
+        m for m in all_meetings
+        if status_filter == 'all' or m.status.lower() == status_filter
+    ]
+
+    return Response({
+        "meetings": [_serialize_meeting(m, include_records=True) for m in filtered],
+        "overview": overview,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_detail_api(request, meeting_id):
+    """View full meeting details, attendance, minutes, and action items for authorized project members."""
+    meeting = Meeting.objects.select_related('project', 'created_by', 'minutes').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    return Response({
+        "meeting": _serialize_meeting(meeting, include_records=True),
+        "can_manage": is_manager,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_join_api(request, meeting_id):
+    """Verify membership, record attendance join timestamp, and return Jitsi join configuration."""
+    meeting = Meeting.objects.select_related('project', 'created_by').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if meeting.status == 'Cancelled':
+        return Response({"error": "Cannot join a cancelled meeting."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting.status == 'Completed':
+        return Response({"error": "This meeting has already been completed."}, status=status.HTTP_400_BAD_REQUEST)
+
+    now_ts = timezone.now()
+    att, _ = MeetingAttendance.objects.get_or_create(
+        meeting=meeting,
+        participant=request.user,
+        defaults={"joined_at": now_ts, "status": "Joined"},
+    )
+    if not att.joined_at:
+        att.joined_at = now_ts
+    att.status = 'Joined'
+    att.save(update_fields=['joined_at', 'status', 'updated_at'])
+
+    if meeting.status == 'Scheduled':
+        meeting.status = 'Ongoing'
+        meeting.save(update_fields=['status', 'updated_at'])
+
+    return Response({
+        "message": f"Joined meeting '{meeting.title}'.",
+        "jitsi": _get_jitsi_join_config(meeting, request.user),
+        "attendance": _serialize_meeting_attendance(att),
+        "meeting": _serialize_meeting(meeting, include_records=True),
+        "can_manage": is_manager,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_leave_api(request, meeting_id):
+    """Verify membership and record server-verified leave timestamp for authenticated user."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, _, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    now_ts = timezone.now()
+    att = MeetingAttendance.objects.filter(meeting=meeting, participant=request.user).first()
+    if not att:
+        att = MeetingAttendance.objects.create(
+            meeting=meeting,
+            participant=request.user,
+            joined_at=now_ts,
+            left_at=now_ts,
+            status='Left',
+        )
+    else:
+        if not att.joined_at:
+            att.joined_at = now_ts
+        att.left_at = now_ts
+        att.status = 'Left'
+        att.save(update_fields=['joined_at', 'left_at', 'status', 'updated_at'])
+
+    return Response({
+        "message": "Recorded meeting departure.",
+        "attendance": _serialize_meeting_attendance(att),
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_attendance_api(request, meeting_id):
+    """GET: View attendance roster (authorized members). POST: Scrum Master marks attendance status."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        records = meeting.attendance_records.select_related('participant', 'participant__profile').all()
+        return Response({
+            "meeting_id": meeting.id,
+            "attendance": [_serialize_meeting_attendance(a) for a in records],
+        }, status=status.HTTP_200_OK)
+
+    if not is_manager:
+        return Response(
+            {"error": "Only the assigned Scrum Master can manually update attendance records."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    data = request.data or {}
+    p_raw = data.get('participant_id')
+    new_status = str(data.get('status') or '').strip()
+    if not p_raw or not str(p_raw).isdigit():
+        return Response({"error": "Valid participant_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status not in VALID_ATTENDANCE_STATUSES:
+        return Response(
+            {"error": f"Invalid attendance status. Must be one of: {', '.join(VALID_ATTENDANCE_STATUSES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
+    p_id = int(str(p_raw))
+    if p_id not in allowed_map:
+        return Response({"error": "Participant does not belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
+
+    att, _ = MeetingAttendance.objects.get_or_create(
+        meeting=meeting,
+        participant=allowed_map[p_id],
+        defaults={"status": new_status},
+    )
+    att.status = new_status
+    if new_status in ('Joined', 'Present') and not att.joined_at:
+        att.joined_at = timezone.now()
+    att.save()
+
+    return Response({"attendance": _serialize_meeting_attendance(att)}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'POST', 'PUT', 'PATCH'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_minutes_api(request, meeting_id):
+    """GET: View meeting minutes & action items. POST/PUT/PATCH: Assigned Scrum Master writes manual minutes."""
+    meeting = Meeting.objects.select_related('project', 'minutes').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        serialized = _serialize_meeting(meeting, include_records=True)
+        return Response({
+            "meeting_id": meeting.id,
+            "minutes": serialized.get('minutes'),
+            "action_items": serialized.get('action_items', []),
+            "can_manage": is_manager,
+        }, status=status.HTTP_200_OK)
+
+    if not is_manager:
+        return Response(
+            {"error": "Only the project's assigned Scrum Master can create or edit meeting minutes."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    data = request.data or {}
+    summary = str(data.get('summary') or '').strip()
+    discussion_points = str(data.get('discussion_points') or '').strip()
+    decisions_made = str(data.get('decisions_made') or '').strip()
+
+    if not summary and not discussion_points and not decisions_made:
+        return Response(
+            {"error": "Provide at least summary, discussion_points, or decisions_made."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    minutes_obj, created = MeetingMinute.objects.get_or_create(
+        meeting=meeting,
+        defaults={
+            "summary": summary,
+            "discussion_points": discussion_points,
+            "decisions_made": decisions_made,
+            "created_by": request.user,
+            "updated_by": request.user,
+        },
+    )
+    if not created:
+        if 'summary' in data:
+            minutes_obj.summary = summary
+        if 'discussion_points' in data:
+            minutes_obj.discussion_points = discussion_points
+        if 'decisions_made' in data:
+            minutes_obj.decisions_made = decisions_made
+        minutes_obj.updated_by = request.user
+        minutes_obj.save()
+
+    return Response(
+        {
+            "message": "Meeting minutes saved.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_action_items_api(request, meeting_id):
+    """GET: View action items for authorized members. POST: Assigned Scrum Master creates action items."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        items = meeting.action_items.select_related('responsible_person', 'scrum_task').all()
+        return Response({
+            "meeting_id": meeting.id,
+            "action_items": [_serialize_action_item(i) for i in items],
+        }, status=status.HTTP_200_OK)
+
+    if not is_manager:
+        return Response(
+            {"error": "Only the project's assigned Scrum Master can create action items."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    data = request.data or {}
+    title = str(data.get('title') or '').strip()
+    description = str(data.get('description') or '').strip()
+    item_status = str(data.get('status') or 'Open').strip()
+    deadline = _parse_date_field(data.get('deadline'))
+    resp_raw = data.get('responsible_person_id')
+    task_raw = data.get('scrum_task_id')
+
+    if not title:
+        return Response({"error": "Action item title is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if item_status not in VALID_ACTION_ITEM_STATUSES:
+        return Response({"error": "Invalid action item status."}, status=status.HTTP_400_BAD_REQUEST)
+    if 'deadline' in data and data.get('deadline') and not deadline:
+        return Response({"error": "Invalid deadline date (expected YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+
+    allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
+    resp_user = None
+    if resp_raw is not None and str(resp_raw).strip() != '':
+        resp_str = str(resp_raw).strip()
+        if not resp_str.isdigit() or int(resp_str) not in allowed_map:
+            return Response(
+                {"error": "Responsible person must belong to this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        resp_user = allowed_map[int(resp_str)]
+
+    linked_task = None
+    if task_raw is not None and str(task_raw).strip() != '':
+        task_str = str(task_raw).strip()
+        linked_task = ScrumTask.objects.filter(id=int(task_str), project=meeting.project).first() if task_str.isdigit() else None
+        if not linked_task:
+            return Response(
+                {"error": "Referenced ScrumTask does not belong to this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    item = MeetingActionItem.objects.create(
+        meeting=meeting,
+        project=meeting.project,
+        scrum_task=linked_task,
+        title=title,
+        description=description,
+        responsible_person=resp_user,
+        deadline=deadline,
+        status=item_status,
+        created_by=request.user,
+    )
+
+    if resp_user and resp_user.id != request.user.id:
+        try:
+            create_event_notification(
+                user=resp_user,
+                notification_type='meeting',
+                title=f"Action Item Assigned: {item.title}",
+                message=f"From meeting '{meeting.title}' ({meeting.project.title})" + (f" • Due {deadline.isoformat()}" if deadline else ''),
+                source_id=f"action_item_{item.id}",
+                event_key=f"{resp_user.id}:ACTION_ITEM:{item.id}",
+                project_id=str(meeting.project_id),
+                project_name=meeting.project.title,
+            )
+        except Exception:
+            pass
+
+    return Response(
+        {"action_item": _serialize_action_item(item)},
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['PATCH', 'PUT'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_action_item_detail_api(request, meeting_id, item_id):
+    """Update a meeting action item (assigned Scrum Master or responsible participant status update)."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    item = MeetingActionItem.objects.filter(id=item_id, meeting=meeting).first()
+    if not item:
+        return Response({"error": "Action item not found in this meeting."}, status=status.HTTP_404_NOT_FOUND)
+
+    is_responsible = item.responsible_person_id == request.user.id
+    if not is_manager and not is_responsible:
+        return Response({"error": "Only the Scrum Master or responsible assignee can update this action item."}, status=status.HTTP_403_FORBIDDEN)
+
+    data = request.data or {}
+    if not is_manager:
+        disallowed = [k for k in data.keys() if k != 'status']
+        if disallowed:
+            return Response(
+                {"error": "Participants can only update action item status."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+    if 'status' in data:
+        new_st = str(data.get('status') or '').strip()
+        if new_st not in VALID_ACTION_ITEM_STATUSES:
+            return Response({"error": "Invalid action item status."}, status=status.HTTP_400_BAD_REQUEST)
+        item.status = new_st
+
+    if is_manager:
+        if 'title' in data:
+            nt = str(data.get('title') or '').strip()
+            if not nt:
+                return Response({"error": "Action item title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+            item.title = nt
+        if 'description' in data:
+            item.description = str(data.get('description') or '').strip()
+        if 'deadline' in data:
+            if data.get('deadline'):
+                dl = _parse_date_field(data.get('deadline'))
+                if not dl:
+                    return Response({"error": "Invalid deadline date."}, status=status.HTTP_400_BAD_REQUEST)
+                item.deadline = dl
+            else:
+                item.deadline = None
+        if 'responsible_person_id' in data:
+            raw_r = data.get('responsible_person_id')
+            if raw_r is None or str(raw_r).strip() == '':
+                item.responsible_person = None
+            else:
+                allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
+                if not str(raw_r).strip().isdigit() or int(str(raw_r).strip()) not in allowed_map:
+                    return Response({"error": "Responsible person must belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
+                item.responsible_person = allowed_map[int(str(raw_r).strip())]
+
+    item.save()
+    return Response({"action_item": _serialize_action_item(item)}, status=status.HTTP_200_OK)
+
+
+# ==============================================================================
 # PHASE 2 - STAGE 4: FREELANCER SCRUM TASK ACCESS APIS
 # ==============================================================================
 
@@ -10307,3 +11449,1123 @@ def freelancer_scrum_task_comment_api(request, task_id):
         'project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by'
     ).prefetch_related('updates', 'updates__author').get(id=task.id)
     return Response({"task": _serialize_scrum_task(task)}, status=status.HTTP_201_CREATED)
+
+
+# ==============================================================================
+# PHASE 2 - STAGE 5: MEETING MANAGEMENT & JITSI INTEGRATION APIS
+# ==============================================================================
+
+VALID_MEETING_TYPES = (
+    'Daily Scrum',
+    'Sprint Planning',
+    'Sprint Review',
+    'Sprint Retrospective',
+    'Project Discussion',
+    'Other',
+)
+VALID_MEETING_STATUSES = ('Scheduled', 'Ongoing', 'Completed', 'Cancelled')
+VALID_ATTENDANCE_STATUSES = ('Invited', 'Joined', 'Present', 'Left', 'Absent')
+VALID_ACTION_ITEM_STATUSES = ('Open', 'In Progress', 'Completed', 'Blocked')
+
+
+def _parse_time_field(raw_val):
+    """Parse HH:MM or HH:MM:SS time string or datetime.time object cleanly."""
+    if raw_val is None:
+        return None
+    if isinstance(raw_val, dt_time):
+        return raw_val
+    text = str(raw_val).strip()
+    if not text:
+        return None
+    for fmt in ('%H:%M:%S', '%H:%M'):
+        try:
+            return datetime.strptime(text[:8], fmt).time()
+        except ValueError:
+            continue
+    return None
+
+
+def _b64url_encode(data_bytes):
+    return base64.urlsafe_b64encode(data_bytes).rstrip(b'=').decode('ascii')
+
+
+def _build_jitsi_jwt(domain, room_name, user, is_moderator=False):
+    """
+    Build a signed HS256 Jitsi JWT ONLY if JITSI_APP_ID and JITSI_APP_SECRET are configured
+    in backend environment variables. Never exposes secrets to frontend.
+    """
+    app_id = os.environ.get('JITSI_APP_ID', '').strip()
+    app_secret = os.environ.get('JITSI_APP_SECRET', '').strip()
+    if not app_id or not app_secret:
+        return None
+
+    now_epoch = int(timezone.now().timestamp())
+    header = {"alg": "HS256", "typ": "JWT"}
+    display_name = f"{user.first_name} {user.last_name}".strip() or user.username
+    payload = {
+        "aud": "jitsi",
+        "iss": app_id,
+        "sub": domain,
+        "room": room_name,
+        "exp": now_epoch + 7200,
+        "nbf": now_epoch - 30,
+        "moderator": bool(is_moderator),
+        "context": {
+            "user": {
+                "id": str(user.id),
+                "name": display_name,
+                "email": user.email or '',
+                "moderator": bool(is_moderator),
+            }
+        },
+    }
+    signing_input = (
+        _b64url_encode(json.dumps(header, separators=(',', ':')).encode('utf-8'))
+        + '.'
+        + _b64url_encode(json.dumps(payload, separators=(',', ':')).encode('utf-8'))
+    )
+    signature = hmac.new(
+        app_secret.encode('utf-8'),
+        signing_input.encode('ascii'),
+        hashlib.sha256,
+    ).digest()
+    return f"{signing_input}.{_b64url_encode(signature)}"
+
+
+def _get_jitsi_join_config(meeting, user):
+    """Return Jitsi connection config strictly for an already-authorized participant."""
+    domain = os.environ.get('JITSI_DOMAIN', 'meet.jit.si').strip() or 'meet.jit.si'
+    is_mod = get_user_role(user) == 'scrum_master'
+    jwt_token = _build_jitsi_jwt(domain, meeting.room_name, user, is_moderator=is_mod)
+    display_name = f"{user.first_name} {user.last_name}".strip() or user.username
+    return {
+        "jitsi_domain": domain,
+        "room_name": meeting.room_name,
+        "display_name": display_name,
+        "email": user.email or '',
+        "jwt": jwt_token,
+        "is_moderator": is_mod if jwt_token else False,
+        "jitsi_security_mode": "jwt_authenticated" if jwt_token else "public_domain_unauthenticated",
+        "security_notice": (
+            "Authenticated Jitsi JWT room enabled."
+            if jwt_token
+            else "FreeMatch AI enforces project membership before joining or recording attendance, but public meet.jit.si does not enforce server-side room authentication or lobby moderation without a self-hosted Jitsi JWT deployment."
+        ),
+    }
+
+
+def _authorize_meeting_access(user, meeting):
+    """
+    Verify server-side DB project membership and role permissions for `meeting`.
+    Returns (is_authorized: bool, is_manager: bool, denial_reason: str).
+    """
+    if not user or not getattr(user, 'is_authenticated', False) or not meeting:
+        return (False, False, "Authentication is required.")
+
+    role = get_user_role(user)
+    proj = meeting.project
+    if role == 'scrum_master':
+        if get_active_scrum_assignment(user, proj):
+            return (True, True, "")
+        return (False, False, "You are not actively assigned as Scrum Master for this project.")
+
+    if role == 'client':
+        if proj.client_id and proj.client_id == user.id:
+            return (True, False, "")
+        return (False, False, "Clients can only access meetings belonging to their own projects.")
+
+    if role == 'freelancer':
+        if user.id in _get_contracted_freelancer_ids(proj):
+            return (True, False, "")
+        return (False, False, "Freelancers can only access meetings for projects where they hold a valid contract.")
+
+    return (False, False, "You do not have permission to access this project meeting.")
+
+
+def _get_allowed_meeting_project_users(proj, sm_user=None):
+    """Return dict of {user_id: User} allowed to participate in meetings for `proj`."""
+    allowed = {}
+    if proj.client:
+        allowed[proj.client.id] = proj.client
+    for fl_id in _get_contracted_freelancer_ids(proj):
+        u = User.objects.filter(id=fl_id).select_related('profile').first()
+        if u:
+            allowed[u.id] = u
+    active_a = ScrumAssignment.objects.filter(project=proj, released_at__isnull=True).select_related('scrum_master', 'scrum_master__profile').first()
+    if active_a and active_a.scrum_master:
+        allowed[active_a.scrum_master.id] = active_a.scrum_master
+    elif sm_user:
+        allowed[sm_user.id] = sm_user
+    return allowed
+
+
+def _generate_unique_room_name(proj):
+    for _ in range(10):
+        candidate = f"freematch-p{proj.id}-{secrets.token_hex(6)}"
+        if not Meeting.objects.filter(room_name=candidate).exists():
+            return candidate
+    return f"freematch-p{proj.id}-{secrets.token_hex(10)}"
+
+
+def _notify_meeting_participants(meeting, event_kind, actor_user):
+    """
+    Notify invited Client and Freelancers (never duplicate same event for same user)
+    using the existing Notification model & create_event_notification helper.
+    """
+    recipients = list(meeting.invited_participants.all())
+    # Also ensure project client is notified if invited, or contracted invited users
+    time_window = f"{meeting.start_time.strftime('%H:%M')} - {meeting.end_time.strftime('%H:%M')} ({meeting.timezone_name})"
+    date_str = meeting.meeting_date.isoformat()
+
+    if event_kind == 'created':
+        title_text = f"Meeting Scheduled: {meeting.title}"
+        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' on {date_str} at {time_window}."
+        key_prefix = f"MEETING_INVITE_{meeting.id}"
+    elif event_kind == 'updated':
+        title_text = f"Meeting Updated: {meeting.title}"
+        body_text = f"{meeting.meeting_type} details updated: {date_str} at {time_window} (Status: {meeting.status})."
+        key_prefix = f"MEETING_UPD_{meeting.id}_{int(timezone.now().timestamp())}"
+    elif event_kind == 'cancelled':
+        title_text = f"Meeting Cancelled: {meeting.title}"
+        body_text = f"{meeting.meeting_type} scheduled for {date_str} at {time_window} has been cancelled."
+        key_prefix = f"MEETING_CANCEL_{meeting.id}"
+    else:
+        return
+
+    actor_name = f"{actor_user.first_name} {actor_user.last_name}".strip() or actor_user.username
+    for rec in recipients:
+        if actor_user and rec.id == actor_user.id:
+            continue
+        try:
+            create_event_notification(
+                user=rec,
+                notification_type='meeting',
+                title=title_text[:200],
+                message=body_text,
+                source_id=f"meeting_{meeting.id}",
+                event_key=f"{rec.id}:{key_prefix}",
+                project_id=str(meeting.project_id),
+                project_name=meeting.project.title,
+                related_user_id=str(actor_user.id) if actor_user else '',
+                related_user_name=actor_name,
+            )
+        except Exception:
+            pass
+
+
+def _serialize_meeting_attendance(att):
+    p = att.participant
+    return {
+        "id": att.id,
+        "participant_id": p.id,
+        "user_id": p.username,
+        "name": f"{p.first_name} {p.last_name}".strip() or p.username,
+        "email": p.email,
+        "role": get_user_role(p),
+        "status": att.status,
+        "joined_at": att.joined_at.isoformat() if att.joined_at else None,
+        "joined_at_display": format_ist_datetime(att.joined_at) if att.joined_at else None,
+        "left_at": att.left_at.isoformat() if att.left_at else None,
+        "left_at_display": format_ist_datetime(att.left_at) if att.left_at else None,
+    }
+
+
+def _serialize_action_item(item):
+    resp = item.responsible_person
+    resp_name = (
+        (f"{resp.first_name} {resp.last_name}".strip() or resp.username)
+        if resp
+        else 'Unassigned'
+    )
+    return {
+        "id": item.id,
+        "meeting_id": item.meeting_id,
+        "project_id": item.project_id,
+        "scrum_task_id": item.scrum_task_id,
+        "scrum_task_title": item.scrum_task.title if item.scrum_task else None,
+        "title": item.title,
+        "description": item.description,
+        "responsible_person_id": resp.id if resp else None,
+        "responsible_person_user_id": resp.username if resp else None,
+        "responsible_person_name": resp_name,
+        "deadline": item.deadline.isoformat() if item.deadline else None,
+        "status": item.status,
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+    }
+
+
+def _serialize_meeting(meeting, include_records=False):
+    creator = meeting.created_by
+    creator_name = (
+        (f"{creator.first_name} {creator.last_name}".strip() or creator.username)
+        if creator
+        else 'Scrum Master'
+    )
+    participants = [
+        {
+            "id": u.id,
+            "user_id": u.username,
+            "name": f"{u.first_name} {u.last_name}".strip() or u.username,
+            "email": u.email,
+            "role": get_user_role(u),
+        }
+        for u in meeting.invited_participants.select_related('profile').all()
+    ]
+    attendance_qs = meeting.attendance_records.select_related('participant', 'participant__profile').all()
+    attendance_list = [_serialize_meeting_attendance(a) for a in attendance_qs]
+
+    minutes_obj = getattr(meeting, 'minutes', None)
+    minutes_data = None
+    if minutes_obj:
+        author = minutes_obj.updated_by or minutes_obj.created_by
+        minutes_data = {
+            "id": minutes_obj.id,
+            "summary": minutes_obj.summary,
+            "discussion_points": minutes_obj.discussion_points,
+            "decisions_made": minutes_obj.decisions_made,
+            "updated_by_name": (f"{author.first_name} {author.last_name}".strip() or author.username) if author else 'Scrum Master',
+            "updated_at": minutes_obj.updated_at.isoformat() if minutes_obj.updated_at else None,
+            "updated_at_display": format_ist_datetime(minutes_obj.updated_at) if minutes_obj.updated_at else '',
+        }
+
+    action_items_list = [
+        _serialize_action_item(it)
+        for it in meeting.action_items.select_related('responsible_person', 'scrum_task').all()
+    ]
+
+    payload = {
+        "id": meeting.id,
+        "project_id": meeting.project_id,
+        "project_title": meeting.project.title if meeting.project else '',
+        "title": meeting.title,
+        "description": meeting.description,
+        "agenda": meeting.agenda,
+        "meeting_type": meeting.meeting_type,
+        "meeting_date": meeting.meeting_date.isoformat() if meeting.meeting_date else None,
+        "start_time": meeting.start_time.strftime('%H:%M') if meeting.start_time else None,
+        "end_time": meeting.end_time.strftime('%H:%M') if meeting.end_time else None,
+        "timezone": meeting.timezone_name,
+        "room_name": meeting.room_name,
+        "status": meeting.status,
+        "created_by_id": meeting.created_by_id,
+        "created_by_name": creator_name,
+        "invited_participants": participants,
+        "participants_count": len(participants),
+        "attendance_count": sum(1 for a in attendance_list if a['status'] in ('Joined', 'Present', 'Left')),
+        "has_minutes": bool(minutes_data),
+        "action_items_count": len(action_items_list),
+        "created_at": meeting.created_at.isoformat() if meeting.created_at else None,
+        "updated_at": meeting.updated_at.isoformat() if meeting.updated_at else None,
+    }
+    if include_records:
+        payload["attendance"] = attendance_list
+        payload["minutes"] = minutes_data
+        payload["action_items"] = action_items_list
+    return payload
+
+
+def _find_participant_schedule_conflict(participant_ids, meeting_date, start_time, end_time, exclude_meeting_id=None):
+    """Return (conflicting_meeting, user) if any participant already has an overlapping Scheduled/Ongoing meeting."""
+    if not participant_ids:
+        return (None, None)
+    qs = Meeting.objects.filter(
+        status__in=['Scheduled', 'Ongoing'],
+        meeting_date=meeting_date,
+        start_time__lt=end_time,
+        end_time__gt=start_time,
+    ).filter(
+        Q(created_by_id__in=participant_ids) | Q(invited_participants__id__in=participant_ids)
+    ).distinct()
+    if exclude_meeting_id is not None:
+        qs = qs.exclude(id=exclude_meeting_id)
+    conflict = qs.first()
+    if not conflict:
+        return (None, None)
+    conflict_user = None
+    if conflict.created_by_id in participant_ids:
+        conflict_user = conflict.created_by
+    else:
+        conflict_user = conflict.invited_participants.filter(id__in=participant_ids).first()
+    return (conflict, conflict_user)
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_meetings_api(request, project_id):
+    """Scrum Master-only: List or schedule project meetings for an actively assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    allowed_map = _get_allowed_meeting_project_users(proj, request.user)
+
+    if request.method == 'GET':
+        status_filter = (request.GET.get('status') or 'all').strip().lower()
+        date_filter = (request.GET.get('date') or '').strip()
+        search_q = (request.GET.get('search') or '').strip().lower()
+
+        all_meetings = list(
+            Meeting.objects.filter(project=proj)
+            .select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
+            .prefetch_related('invited_participants', 'invited_participants__profile', 'attendance_records', 'attendance_records__participant', 'action_items', 'action_items__responsible_person', 'action_items__scrum_task')
+            .order_by('-meeting_date', '-start_time')
+        )
+
+        overview = {
+            "total": len(all_meetings),
+            "scheduled": sum(1 for m in all_meetings if m.status == 'Scheduled'),
+            "ongoing": sum(1 for m in all_meetings if m.status == 'Ongoing'),
+            "completed": sum(1 for m in all_meetings if m.status == 'Completed'),
+            "cancelled": sum(1 for m in all_meetings if m.status == 'Cancelled'),
+        }
+
+        filtered = []
+        for m in all_meetings:
+            if status_filter != 'all' and m.status.lower() != status_filter:
+                continue
+            if date_filter and m.meeting_date.isoformat() != date_filter:
+                continue
+            if search_q and search_q not in (m.title or '').lower() and search_q not in (m.agenda or '').lower():
+                continue
+            filtered.append(m)
+
+        project_tasks = [
+            {"id": st.id, "title": st.title, "status": st.status}
+            for st in ScrumTask.objects.filter(project=proj).order_by('-created_at')
+        ]
+
+        allowed_participants = [
+            {
+                "id": u.id,
+                "user_id": u.username,
+                "name": f"{u.first_name} {u.last_name}".strip() or u.username,
+                "email": u.email,
+                "role": get_user_role(u),
+            }
+            for u in allowed_map.values()
+        ]
+
+        return Response({
+            "project_id": proj.id,
+            "project_title": proj.title,
+            "meetings": [_serialize_meeting(m, include_records=True) for m in filtered],
+            "overview": overview,
+            "allowed_participants": allowed_participants,
+            "project_tasks": project_tasks,
+        }, status=status.HTTP_200_OK)
+
+    # POST: Schedule a new meeting
+    data = request.data or {}
+    title = (data.get('title') or '').strip()
+    description = (data.get('description') or '').strip()
+    agenda = (data.get('agenda') or '').strip()
+    meeting_type = (data.get('meeting_type') or 'Daily Scrum').strip()
+    meeting_date = _parse_date_field(data.get('meeting_date'))
+    start_time = _parse_time_field(data.get('start_time'))
+    end_time = _parse_time_field(data.get('end_time'))
+    tz_name = (data.get('timezone') or 'Asia/Kolkata').strip() or 'Asia/Kolkata'
+    requested_status = (data.get('status') or 'Scheduled').strip()
+    custom_room = (data.get('room_name') or '').strip()
+
+    if not title:
+        return Response({"error": "Meeting title is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting_type not in VALID_MEETING_TYPES:
+        return Response(
+            {"error": f"Invalid meeting_type. Must be one of: {', '.join(VALID_MEETING_TYPES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if requested_status not in VALID_MEETING_STATUSES:
+        return Response(
+            {"error": f"Invalid meeting status. Must be one of: {', '.join(VALID_MEETING_STATUSES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not meeting_date:
+        return Response({"error": "Valid meeting_date (YYYY-MM-DD) is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting_date < timezone.localdate() and requested_status in ('Scheduled', 'Ongoing'):
+        return Response(
+            {"error": "Cannot schedule a new meeting in the past."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not start_time or not end_time:
+        return Response({"error": "Valid start_time and end_time (HH:MM) are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if end_time <= start_time:
+        return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if custom_room:
+        if Meeting.objects.filter(room_name=custom_room).exists():
+            return Response(
+                {"error": "Duplicate meeting room identifier. Please use a unique room name."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        room_name = custom_room
+    else:
+        room_name = _generate_unique_room_name(proj)
+
+    raw_invited = data.get('invited_participant_ids')
+    invited_users = []
+    if raw_invited is not None:
+        if not isinstance(raw_invited, list):
+            return Response({"error": "invited_participant_ids must be a list of user IDs."}, status=status.HTTP_400_BAD_REQUEST)
+        for uid in raw_invited:
+            uid_str = str(uid).strip()
+            if not uid_str.isdigit() or int(uid_str) not in allowed_map:
+                return Response(
+                    {"error": f"User '{uid}' is not an authorized member of project '{proj.title}'."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            invited_users.append(allowed_map[int(uid_str)])
+    else:
+        invited_users = [u for u in allowed_map.values() if u.id != request.user.id]
+
+    if request.user.id in allowed_map and request.user not in invited_users:
+        invited_users.append(request.user)
+
+    check_participant_ids = [u.id for u in invited_users]
+    if requested_status in ('Scheduled', 'Ongoing'):
+        conflict, conflict_u = _find_participant_schedule_conflict(
+            check_participant_ids, meeting_date, start_time, end_time
+        )
+        if conflict:
+            c_name = (
+                f"{conflict_u.first_name} {conflict_u.last_name}".strip() or conflict_u.username
+                if conflict_u
+                else 'a participant'
+            )
+            return Response(
+                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' ({conflict.start_time.strftime('%H:%M')} - {conflict.end_time.strftime('%H:%M')}) on {meeting_date.isoformat()}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    try:
+        meeting = Meeting.objects.create(
+            project=proj,
+            title=title,
+            description=description,
+            agenda=agenda,
+            meeting_type=meeting_type,
+            meeting_date=meeting_date,
+            start_time=start_time,
+            end_time=end_time,
+            timezone_name=tz_name,
+            room_name=room_name,
+            created_by=request.user,
+            status=requested_status,
+        )
+    except IntegrityError:
+        return Response({"error": "Duplicate meeting room identifier."}, status=status.HTTP_409_CONFLICT)
+
+    meeting.invited_participants.set(invited_users)
+    for u in invited_users:
+        MeetingAttendance.objects.get_or_create(
+            meeting=meeting,
+            participant=u,
+            defaults={"status": "Invited"},
+        )
+
+    _notify_meeting_participants(meeting, 'created', request.user)
+    return Response(
+        {
+            "message": f"Meeting '{meeting.title}' scheduled successfully.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['GET', 'PATCH', 'PUT'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_meeting_detail_api(request, project_id, meeting_id):
+    """Scrum Master-only: View or update a scheduled meeting for an actively assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    meeting = Meeting.objects.filter(id=meeting_id, project=proj).first()
+    if not meeting:
+        return Response({"error": "Meeting not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        return Response({"meeting": _serialize_meeting(meeting, include_records=True)}, status=status.HTTP_200_OK)
+
+    data = request.data or {}
+    new_title = str(data.get('title') if 'title' in data else meeting.title).strip()
+    new_desc = str(data.get('description') if 'description' in data else meeting.description).strip()
+    new_agenda = str(data.get('agenda') if 'agenda' in data else meeting.agenda).strip()
+    new_type = str(data.get('meeting_type') if 'meeting_type' in data else meeting.meeting_type).strip()
+    new_status = str(data.get('status') if 'status' in data else meeting.status).strip()
+    new_date = _parse_date_field(data.get('meeting_date')) if 'meeting_date' in data else meeting.meeting_date
+    new_start = _parse_time_field(data.get('start_time')) if 'start_time' in data else meeting.start_time
+    new_end = _parse_time_field(data.get('end_time')) if 'end_time' in data else meeting.end_time
+    new_tz = str(data.get('timezone') if 'timezone' in data else meeting.timezone_name).strip() or 'Asia/Kolkata'
+
+    if not new_title:
+        return Response({"error": "Meeting title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_type not in VALID_MEETING_TYPES:
+        return Response({"error": f"Invalid meeting_type."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status not in VALID_MEETING_STATUSES:
+        return Response({"error": f"Invalid meeting status."}, status=status.HTTP_400_BAD_REQUEST)
+    if not new_date or not new_start or not new_end:
+        return Response({"error": "Valid meeting_date, start_time, and end_time are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_end <= new_start:
+        return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
+
+    allowed_map = _get_allowed_meeting_project_users(proj, request.user)
+    if 'invited_participant_ids' in data:
+        raw_invited = data.get('invited_participant_ids')
+        if not isinstance(raw_invited, list):
+            return Response({"error": "invited_participant_ids must be a list."}, status=status.HTTP_400_BAD_REQUEST)
+        invited_users = []
+        for uid in raw_invited:
+            uid_str = str(uid).strip()
+            if not uid_str.isdigit() or int(uid_str) not in allowed_map:
+                return Response(
+                    {"error": f"User '{uid}' is not an authorized member of project '{proj.title}'."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            invited_users.append(allowed_map[int(uid_str)])
+        if request.user.id in allowed_map and request.user not in invited_users:
+            invited_users.append(request.user)
+    else:
+        invited_users = list(meeting.invited_participants.all())
+
+    if new_status in ('Scheduled', 'Ongoing'):
+        conflict, conflict_u = _find_participant_schedule_conflict(
+            [u.id for u in invited_users], new_date, new_start, new_end, exclude_meeting_id=meeting.id
+        )
+        if conflict:
+            c_name = (
+                f"{conflict_u.first_name} {conflict_u.last_name}".strip() or conflict_u.username
+                if conflict_u
+                else 'a participant'
+            )
+            return Response(
+                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' on {new_date.isoformat()}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    old_status = meeting.status
+    meeting.title = new_title
+    meeting.description = new_desc
+    meeting.agenda = new_agenda
+    meeting.meeting_type = new_type
+    meeting.status = new_status
+    meeting.meeting_date = new_date
+    meeting.start_time = new_start
+    meeting.end_time = new_end
+    meeting.timezone_name = new_tz
+    meeting.save()
+
+    if 'invited_participant_ids' in data:
+        meeting.invited_participants.set(invited_users)
+        for u in invited_users:
+            MeetingAttendance.objects.get_or_create(
+                meeting=meeting,
+                participant=u,
+                defaults={"status": "Invited"},
+            )
+
+    notify_kind = 'cancelled' if (new_status == 'Cancelled' and old_status != 'Cancelled') else 'updated'
+    _notify_meeting_participants(meeting, notify_kind, request.user)
+
+    return Response(
+        {
+            "message": f"Meeting '{meeting.title}' updated.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_cancel_meeting_api(request, project_id, meeting_id):
+    """Scrum Master-only: Cancel a scheduled/ongoing meeting and notify participants."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    meeting = Meeting.objects.filter(id=meeting_id, project=proj).first()
+    if not meeting:
+        return Response({"error": "Meeting not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+    if meeting.status == 'Cancelled':
+        return Response({"error": "Meeting is already cancelled."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting.status == 'Completed':
+        return Response({"error": "Completed meetings cannot be cancelled."}, status=status.HTTP_400_BAD_REQUEST)
+
+    meeting.status = 'Cancelled'
+    meeting.save(update_fields=['status', 'updated_at'])
+    _notify_meeting_participants(meeting, 'cancelled', request.user)
+
+    return Response(
+        {
+            "message": f"Meeting '{meeting.title}' cancelled.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def my_meetings_api(request):
+    """Return meetings accessible strictly to the authenticated user (Client, contracted Freelancer, or assigned SM)."""
+    role = get_user_role(request.user)
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    project_filter = (request.GET.get('project_id') or '').strip()
+
+    if role == 'scrum_master':
+        proj_ids = list(
+            ScrumAssignment.objects.filter(scrum_master=request.user, released_at__isnull=True)
+            .values_list('project_id', flat=True)
+        )
+    elif role == 'client':
+        proj_ids = list(Project.objects.filter(client=request.user).values_list('id', flat=True))
+    elif role == 'freelancer':
+        fl_contracts = Contract.objects.filter(
+            Q(freelancer=request.user)
+            | Q(freelancer_id_str__iexact=request.user.username)
+            | Q(freelancer_id_str__iexact=request.user.email)
+        ).exclude(status__in=['Cancelled', 'Archived', 'Terminated'])
+        proj_ids = list({c.project_id for c in fl_contracts if c.project_id})
+    else:
+        return Response({"error": "Meetings are available only to Clients, Freelancers, and Scrum Masters."}, status=status.HTTP_403_FORBIDDEN)
+
+    if project_filter:
+        resolved = _resolve_project_param(project_filter)
+        if resolved and resolved.id in proj_ids:
+            proj_ids = [resolved.id]
+        else:
+            proj_ids = []
+
+    qs = (
+        Meeting.objects.filter(project_id__in=proj_ids)
+        .select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
+        .prefetch_related('invited_participants', 'invited_participants__profile', 'attendance_records', 'attendance_records__participant', 'action_items', 'action_items__responsible_person', 'action_items__scrum_task')
+        .order_by('-meeting_date', '-start_time')
+    )
+    all_meetings = list(qs)
+    overview = {
+        "total": len(all_meetings),
+        "scheduled": sum(1 for m in all_meetings if m.status == 'Scheduled'),
+        "ongoing": sum(1 for m in all_meetings if m.status == 'Ongoing'),
+        "completed": sum(1 for m in all_meetings if m.status == 'Completed'),
+        "cancelled": sum(1 for m in all_meetings if m.status == 'Cancelled'),
+    }
+
+    filtered = [
+        m for m in all_meetings
+        if status_filter == 'all' or m.status.lower() == status_filter
+    ]
+
+    return Response({
+        "meetings": [_serialize_meeting(m, include_records=True) for m in filtered],
+        "overview": overview,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_detail_api(request, meeting_id):
+    """View full meeting details, attendance, minutes, and action items for authorized project members."""
+    meeting = Meeting.objects.select_related('project', 'created_by', 'minutes').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    return Response({
+        "meeting": _serialize_meeting(meeting, include_records=True),
+        "can_manage": is_manager,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_join_api(request, meeting_id):
+    """Verify membership, record attendance join timestamp, and return Jitsi join configuration."""
+    meeting = Meeting.objects.select_related('project', 'created_by').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if meeting.status == 'Cancelled':
+        return Response({"error": "Cannot join a cancelled meeting."}, status=status.HTTP_400_BAD_REQUEST)
+    if meeting.status == 'Completed':
+        return Response({"error": "This meeting has already been completed."}, status=status.HTTP_400_BAD_REQUEST)
+
+    now_ts = timezone.now()
+    att, _ = MeetingAttendance.objects.get_or_create(
+        meeting=meeting,
+        participant=request.user,
+        defaults={"joined_at": now_ts, "status": "Joined"},
+    )
+    if not att.joined_at:
+        att.joined_at = now_ts
+    att.status = 'Joined'
+    att.save(update_fields=['joined_at', 'status', 'updated_at'])
+
+    if meeting.status == 'Scheduled':
+        meeting.status = 'Ongoing'
+        meeting.save(update_fields=['status', 'updated_at'])
+
+    return Response({
+        "message": f"Joined meeting '{meeting.title}'.",
+        "jitsi": _get_jitsi_join_config(meeting, request.user),
+        "attendance": _serialize_meeting_attendance(att),
+        "meeting": _serialize_meeting(meeting, include_records=True),
+        "can_manage": is_manager,
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_leave_api(request, meeting_id):
+    """Verify membership and record server-verified leave timestamp for authenticated user."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, _, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    now_ts = timezone.now()
+    att = MeetingAttendance.objects.filter(meeting=meeting, participant=request.user).first()
+    if not att:
+        att = MeetingAttendance.objects.create(
+            meeting=meeting,
+            participant=request.user,
+            joined_at=now_ts,
+            left_at=now_ts,
+            status='Left',
+        )
+    else:
+        if not att.joined_at:
+            att.joined_at = now_ts
+        att.left_at = now_ts
+        att.status = 'Left'
+        att.save(update_fields=['joined_at', 'left_at', 'status', 'updated_at'])
+
+    return Response({
+        "message": "Recorded meeting departure.",
+        "attendance": _serialize_meeting_attendance(att),
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_attendance_api(request, meeting_id):
+    """GET: View attendance roster (authorized members). POST: Scrum Master marks attendance status."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        records = meeting.attendance_records.select_related('participant', 'participant__profile').all()
+        return Response({
+            "meeting_id": meeting.id,
+            "attendance": [_serialize_meeting_attendance(a) for a in records],
+        }, status=status.HTTP_200_OK)
+
+    if not is_manager:
+        return Response(
+            {"error": "Only the assigned Scrum Master can manually update attendance records."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    data = request.data or {}
+    p_raw = data.get('participant_id')
+    new_status = str(data.get('status') or '').strip()
+    if not p_raw or not str(p_raw).isdigit():
+        return Response({"error": "Valid participant_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status not in VALID_ATTENDANCE_STATUSES:
+        return Response(
+            {"error": f"Invalid attendance status. Must be one of: {', '.join(VALID_ATTENDANCE_STATUSES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
+    p_id = int(str(p_raw))
+    if p_id not in allowed_map:
+        return Response({"error": "Participant does not belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
+
+    att, _ = MeetingAttendance.objects.get_or_create(
+        meeting=meeting,
+        participant=allowed_map[p_id],
+        defaults={"status": new_status},
+    )
+    att.status = new_status
+    if new_status in ('Joined', 'Present') and not att.joined_at:
+        att.joined_at = timezone.now()
+    att.save()
+
+    return Response({"attendance": _serialize_meeting_attendance(att)}, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'POST', 'PUT', 'PATCH'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_minutes_api(request, meeting_id):
+    """GET: View meeting minutes & action items. POST/PUT/PATCH: Assigned Scrum Master writes manual minutes."""
+    meeting = Meeting.objects.select_related('project', 'minutes').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        serialized = _serialize_meeting(meeting, include_records=True)
+        return Response({
+            "meeting_id": meeting.id,
+            "minutes": serialized.get('minutes'),
+            "action_items": serialized.get('action_items', []),
+            "can_manage": is_manager,
+        }, status=status.HTTP_200_OK)
+
+    if not is_manager:
+        return Response(
+            {"error": "Only the project's assigned Scrum Master can create or edit meeting minutes."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    data = request.data or {}
+    summary = str(data.get('summary') or '').strip()
+    discussion_points = str(data.get('discussion_points') or '').strip()
+    decisions_made = str(data.get('decisions_made') or '').strip()
+
+    if not summary and not discussion_points and not decisions_made:
+        return Response(
+            {"error": "Provide at least summary, discussion_points, or decisions_made."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    minutes_obj, created = MeetingMinute.objects.get_or_create(
+        meeting=meeting,
+        defaults={
+            "summary": summary,
+            "discussion_points": discussion_points,
+            "decisions_made": decisions_made,
+            "created_by": request.user,
+            "updated_by": request.user,
+        },
+    )
+    if not created:
+        if 'summary' in data:
+            minutes_obj.summary = summary
+        if 'discussion_points' in data:
+            minutes_obj.discussion_points = discussion_points
+        if 'decisions_made' in data:
+            minutes_obj.decisions_made = decisions_made
+        minutes_obj.updated_by = request.user
+        minutes_obj.save()
+
+    return Response(
+        {
+            "message": "Meeting minutes saved.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_action_items_api(request, meeting_id):
+    """GET: View action items for authorized members. POST: Assigned Scrum Master creates action items."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == 'GET':
+        items = meeting.action_items.select_related('responsible_person', 'scrum_task').all()
+        return Response({
+            "meeting_id": meeting.id,
+            "action_items": [_serialize_action_item(i) for i in items],
+        }, status=status.HTTP_200_OK)
+
+    if not is_manager:
+        return Response(
+            {"error": "Only the project's assigned Scrum Master can create action items."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    data = request.data or {}
+    title = str(data.get('title') or '').strip()
+    description = str(data.get('description') or '').strip()
+    item_status = str(data.get('status') or 'Open').strip()
+    deadline = _parse_date_field(data.get('deadline'))
+    resp_raw = data.get('responsible_person_id')
+    task_raw = data.get('scrum_task_id')
+
+    if not title:
+        return Response({"error": "Action item title is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if item_status not in VALID_ACTION_ITEM_STATUSES:
+        return Response({"error": "Invalid action item status."}, status=status.HTTP_400_BAD_REQUEST)
+    if 'deadline' in data and data.get('deadline') and not deadline:
+        return Response({"error": "Invalid deadline date (expected YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+
+    allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
+    resp_user = None
+    if resp_raw is not None and str(resp_raw).strip() != '':
+        resp_str = str(resp_raw).strip()
+        if not resp_str.isdigit() or int(resp_str) not in allowed_map:
+            return Response(
+                {"error": "Responsible person must belong to this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        resp_user = allowed_map[int(resp_str)]
+
+    linked_task = None
+    if task_raw is not None and str(task_raw).strip() != '':
+        task_str = str(task_raw).strip()
+        linked_task = ScrumTask.objects.filter(id=int(task_str), project=meeting.project).first() if task_str.isdigit() else None
+        if not linked_task:
+            return Response(
+                {"error": "Referenced ScrumTask does not belong to this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    item = MeetingActionItem.objects.create(
+        meeting=meeting,
+        project=meeting.project,
+        scrum_task=linked_task,
+        title=title,
+        description=description,
+        responsible_person=resp_user,
+        deadline=deadline,
+        status=item_status,
+        created_by=request.user,
+    )
+
+    if resp_user and resp_user.id != request.user.id:
+        try:
+            create_event_notification(
+                user=resp_user,
+                notification_type='meeting',
+                title=f"Action Item Assigned: {item.title}",
+                message=f"From meeting '{meeting.title}' ({meeting.project.title})" + (f" • Due {deadline.isoformat()}" if deadline else ''),
+                source_id=f"action_item_{item.id}",
+                event_key=f"{resp_user.id}:ACTION_ITEM:{item.id}",
+                project_id=str(meeting.project_id),
+                project_name=meeting.project.title,
+            )
+        except Exception:
+            pass
+
+    return Response(
+        {"action_item": _serialize_action_item(item)},
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['PATCH', 'PUT'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated])
+def meeting_action_item_detail_api(request, meeting_id, item_id):
+    """Update a meeting action item (assigned Scrum Master or responsible participant status update)."""
+    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
+    if not meeting:
+        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
+    if not allowed:
+        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
+
+    item = MeetingActionItem.objects.filter(id=item_id, meeting=meeting).first()
+    if not item:
+        return Response({"error": "Action item not found in this meeting."}, status=status.HTTP_404_NOT_FOUND)
+
+    is_responsible = item.responsible_person_id == request.user.id
+    if not is_manager and not is_responsible:
+        return Response({"error": "Only the Scrum Master or responsible assignee can update this action item."}, status=status.HTTP_403_FORBIDDEN)
+
+    data = request.data or {}
+    if not is_manager:
+        disallowed = [k for k in data.keys() if k != 'status']
+        if disallowed:
+            return Response(
+                {"error": "Participants can only update action item status."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+    if 'status' in data:
+        new_st = str(data.get('status') or '').strip()
+        if new_st not in VALID_ACTION_ITEM_STATUSES:
+            return Response({"error": "Invalid action item status."}, status=status.HTTP_400_BAD_REQUEST)
+        item.status = new_st
+
+    if is_manager:
+        if 'title' in data:
+            nt = str(data.get('title') or '').strip()
+            if not nt:
+                return Response({"error": "Action item title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+            item.title = nt
+        if 'description' in data:
+            item.description = str(data.get('description') or '').strip()
+        if 'deadline' in data:
+            if data.get('deadline'):
+                dl = _parse_date_field(data.get('deadline'))
+                if not dl:
+                    return Response({"error": "Invalid deadline date."}, status=status.HTTP_400_BAD_REQUEST)
+                item.deadline = dl
+            else:
+                item.deadline = None
+        if 'responsible_person_id' in data:
+            raw_r = data.get('responsible_person_id')
+            if raw_r is None or str(raw_r).strip() == '':
+                item.responsible_person = None
+            else:
+                allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
+                if not str(raw_r).strip().isdigit() or int(str(raw_r).strip()) not in allowed_map:
+                    return Response({"error": "Responsible person must belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
+                item.responsible_person = allowed_map[int(str(raw_r).strip())]
+
+    item.save()
+    return Response({"action_item": _serialize_action_item(item)}, status=status.HTTP_200_OK)

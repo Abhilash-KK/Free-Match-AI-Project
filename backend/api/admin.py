@@ -27,6 +27,10 @@ from .models import (
     Sprint,
     ScrumTask,
     ScrumTaskUpdate,
+    Meeting,
+    MeetingAttendance,
+    MeetingMinute,
+    MeetingActionItem,
 )
 
 # Custom Admin Site Branding
@@ -317,3 +321,31 @@ class ScrumTaskUpdateAdmin(admin.ModelAdmin):
     list_filter = ('status_at_update', 'created_at')
     search_fields = ('task__title', 'author__username', 'comment')
     ordering = ('-created_at',)
+
+
+@admin.register(Meeting)
+class MeetingAdmin(admin.ModelAdmin):
+    list_display = ('id', 'title', 'project', 'meeting_type', 'meeting_date', 'start_time', 'end_time', 'status', 'room_name')
+    list_filter = ('meeting_type', 'status', 'meeting_date')
+    search_fields = ('title', 'room_name', 'project__title')
+    ordering = ('-meeting_date', '-start_time')
+
+
+@admin.register(MeetingAttendance)
+class MeetingAttendanceAdmin(admin.ModelAdmin):
+    list_display = ('id', 'meeting', 'participant', 'status', 'joined_at', 'left_at')
+    list_filter = ('status',)
+    search_fields = ('meeting__title', 'participant__username', 'participant__email')
+
+
+@admin.register(MeetingMinute)
+class MeetingMinuteAdmin(admin.ModelAdmin):
+    list_display = ('id', 'meeting', 'created_by', 'updated_at')
+    search_fields = ('meeting__title', 'summary', 'decisions_made')
+
+
+@admin.register(MeetingActionItem)
+class MeetingActionItemAdmin(admin.ModelAdmin):
+    list_display = ('id', 'title', 'meeting', 'project', 'responsible_person', 'deadline', 'status')
+    list_filter = ('status', 'deadline')
+    search_fields = ('title', 'meeting__title', 'project__title')

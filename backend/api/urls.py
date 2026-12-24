@@ -109,5 +109,18 @@ urlpatterns = [
     path('freelancer/scrum-tasks/', views.freelancer_scrum_tasks_api, name='freelancer_scrum_tasks_api'),
     path('freelancer/scrum-tasks/<int:task_id>/', views.freelancer_scrum_task_detail_api, name='freelancer_scrum_task_detail_api'),
     path('freelancer/scrum-tasks/<int:task_id>/updates/', views.freelancer_scrum_task_comment_api, name='freelancer_scrum_task_comment_api'),
+
+    # PHASE 2 - STAGE 5: MEETING MANAGEMENT & EMBEDDED JITSI MEET ROUTES
+    path('scrum-master/projects/<str:project_id>/meetings/', views.scrum_master_meetings_api, name='scrum_master_meetings_api'),
+    path('scrum-master/projects/<str:project_id>/meetings/<int:meeting_id>/', views.scrum_master_meeting_detail_api, name='scrum_master_meeting_detail_api'),
+    path('scrum-master/projects/<str:project_id>/meetings/<int:meeting_id>/cancel/', views.scrum_master_cancel_meeting_api, name='scrum_master_cancel_meeting_api'),
+    path('meetings/my/', views.my_meetings_api, name='my_meetings_api'),
+    path('meetings/<int:meeting_id>/', views.meeting_detail_api, name='meeting_detail_api'),
+    path('meetings/<int:meeting_id>/join/', views.meeting_join_api, name='meeting_join_api'),
+    path('meetings/<int:meeting_id>/leave/', views.meeting_leave_api, name='meeting_leave_api'),
+    path('meetings/<int:meeting_id>/attendance/', views.meeting_attendance_api, name='meeting_attendance_api'),
+    path('meetings/<int:meeting_id>/minutes/', views.meeting_minutes_api, name='meeting_minutes_api'),
+    path('meetings/<int:meeting_id>/action-items/', views.meeting_action_items_api, name='meeting_action_items_api'),
+    path('meetings/<int:meeting_id>/action-items/<int:item_id>/', views.meeting_action_item_detail_api, name='meeting_action_item_detail_api'),
 ]
 

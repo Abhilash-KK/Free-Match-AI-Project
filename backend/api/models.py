@@ -653,6 +653,181 @@ class ScrumTaskUpdate(models.Model):
         return f"Update on {self.task.title} by {self.author.username}"
 
 
+class Meeting(models.Model):
+    """
+    Phase 2 - Stage 5: Project-scoped Meeting scheduled by an assigned Scrum Master.
+    Stores Jitsi room identifier and full schedule metadata.
+    """
+    MEETING_TYPES = (
+        ('Daily Scrum', 'Daily Scrum'),
+        ('Sprint Planning', 'Sprint Planning'),
+        ('Sprint Review', 'Sprint Review'),
+        ('Sprint Retrospective', 'Sprint Retrospective'),
+        ('Project Discussion', 'Project Discussion'),
+        ('Other', 'Other'),
+    )
+    STATUS_CHOICES = (
+        ('Scheduled', 'Scheduled'),
+        ('Ongoing', 'Ongoing'),
+        ('Completed', 'Completed'),
+        ('Cancelled', 'Cancelled'),
+    )
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='meetings',
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True, default='')
+    agenda = models.TextField(blank=True, default='')
+    meeting_type = models.CharField(max_length=40, choices=MEETING_TYPES, default='Daily Scrum')
+    meeting_date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    timezone_name = models.CharField(max_length=64, default='Asia/Kolkata')
+    room_name = models.CharField(max_length=150, unique=True)
+    invited_participants = models.ManyToManyField(
+        User,
+        blank=True,
+        related_name='invited_meetings',
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_meetings',
+    )
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='Scheduled')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-meeting_date', '-start_time', '-created_at']
+
+    def __str__(self):
+        return f"Meeting '{self.title}' ({self.meeting_type} • {self.status}) - {self.project.title}"
+
+
+class MeetingAttendance(models.Model):
+    """Phase 2 - Stage 5: Tracks server-verified participant join/leave attendance per Meeting."""
+    ATTENDANCE_STATUS_CHOICES = (
+        ('Invited', 'Invited'),
+        ('Joined', 'Joined'),
+        ('Present', 'Present'),
+        ('Left', 'Left'),
+        ('Absent', 'Absent'),
+    )
+
+    meeting = models.ForeignKey(
+        Meeting,
+        on_delete=models.CASCADE,
+        related_name='attendance_records',
+    )
+    participant = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='meeting_attendance',
+    )
+    joined_at = models.DateTimeField(null=True, blank=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=ATTENDANCE_STATUS_CHOICES, default='Invited')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('meeting', 'participant')
+        ordering = ['participant__first_name', 'participant__username']
+
+    def __str__(self):
+        return f"{self.participant.username} @ {self.meeting.title} [{self.status}]"
+
+
+class MeetingMinute(models.Model):
+    """Phase 2 - Stage 5: Manual Scrum Master meeting summary, discussion points, and decisions."""
+    meeting = models.OneToOneField(
+        Meeting,
+        on_delete=models.CASCADE,
+        related_name='minutes',
+    )
+    summary = models.TextField(blank=True, default='')
+    discussion_points = models.TextField(blank=True, default='')
+    decisions_made = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='authored_meeting_minutes',
+    )
+    updated_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='updated_meeting_minutes',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Minutes for {self.meeting.title}"
+
+
+class MeetingActionItem(models.Model):
+    """Phase 2 - Stage 5: Follow-up action items linked to a Meeting, Project, and optional ScrumTask."""
+    STATUS_CHOICES = (
+        ('Open', 'Open'),
+        ('In Progress', 'In Progress'),
+        ('Completed', 'Completed'),
+        ('Blocked', 'Blocked'),
+    )
+
+    meeting = models.ForeignKey(
+        Meeting,
+        on_delete=models.CASCADE,
+        related_name='action_items',
+    )
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='meeting_action_items',
+    )
+    scrum_task = models.ForeignKey(
+        ScrumTask,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='meeting_action_items',
+    )
+    title = models.CharField(max_length=250)
+    description = models.TextField(blank=True, default='')
+    responsible_person = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='meeting_action_items',
+    )
+    deadline = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='Open')
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_action_items',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['deadline', '-created_at']
+
+    def __str__(self):
+        return f"Action Item: {self.title} [{self.status}]"
+
+
 
 
 
