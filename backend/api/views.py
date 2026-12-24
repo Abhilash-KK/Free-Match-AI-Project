@@ -8818,10 +8818,10 @@ def admin_release_scrum_master_api(request, project_id):
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
 
     with transaction.atomic():
+        locked_proj = Project.objects.select_for_update().get(id=proj.id)
         active_assignment = (
             ScrumAssignment.objects.select_for_update()
-            .filter(project=proj, released_at__isnull=True)
-            .select_related('scrum_master', 'assigned_by')
+            .filter(project=locked_proj, released_at__isnull=True)
             .first()
         )
         if not active_assignment:
@@ -10133,1919 +10133,6 @@ def scrum_master_task_comment_api(request, project_id, task_id):
         'project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by'
     ).prefetch_related('updates', 'updates__author').get(id=task.id)
     return Response({"task": _serialize_scrum_task(task)}, status=status.HTTP_201_CREATED)
-
-
-# ==============================================================================
-# PHASE 2 - STAGE 5: MEETING MANAGEMENT & JITSI INTEGRATION APIS
-# ==============================================================================
-
-VALID_MEETING_TYPES = (
-    'Daily Scrum',
-    'Sprint Planning',
-    'Sprint Review',
-    'Sprint Retrospective',
-    'Project Discussion',
-    'Other',
-)
-VALID_MEETING_STATUSES = ('Scheduled', 'Ongoing', 'Completed', 'Cancelled')
-VALID_ATTENDANCE_STATUSES = ('Invited', 'Joined', 'Present', 'Left', 'Absent')
-VALID_ACTION_ITEM_STATUSES = ('Open', 'In Progress', 'Completed', 'Blocked')
-
-
-def _parse_time_field(raw_val):
-    """Parse HH:MM or HH:MM:SS time string or datetime.time object cleanly."""
-    if raw_val is None:
-        return None
-    if isinstance(raw_val, dt_time):
-        return raw_val
-    text = str(raw_val).strip()
-    if not text:
-        return None
-    for fmt in ('%H:%M:%S', '%H:%M'):
-        try:
-            return datetime.strptime(text[:8], fmt).time()
-        except ValueError:
-            continue
-    return None
-
-
-def _b64url_encode(data_bytes):
-    return base64.urlsafe_b64encode(data_bytes).rstrip(b'=').decode('ascii')
-
-
-def _build_jitsi_jwt(domain, room_name, user, is_moderator=False):
-    """
-    Build a signed HS256 Jitsi JWT ONLY if JITSI_APP_ID and JITSI_APP_SECRET are configured
-    in backend environment variables. Never exposes secrets to frontend.
-    """
-    app_id = os.environ.get('JITSI_APP_ID', '').strip()
-    app_secret = os.environ.get('JITSI_APP_SECRET', '').strip()
-    if not app_id or not app_secret:
-        return None
-
-    now_epoch = int(timezone.now().timestamp())
-    header = {"alg": "HS256", "typ": "JWT"}
-    display_name = f"{user.first_name} {user.last_name}".strip() or user.username
-    payload = {
-        "aud": "jitsi",
-        "iss": app_id,
-        "sub": domain,
-        "room": room_name,
-        "exp": now_epoch + 7200,
-        "nbf": now_epoch - 30,
-        "moderator": bool(is_moderator),
-        "context": {
-            "user": {
-                "id": str(user.id),
-                "name": display_name,
-                "email": user.email or '',
-                "moderator": bool(is_moderator),
-            }
-        },
-    }
-    signing_input = (
-        _b64url_encode(json.dumps(header, separators=(',', ':')).encode('utf-8'))
-        + '.'
-        + _b64url_encode(json.dumps(payload, separators=(',', ':')).encode('utf-8'))
-    )
-    signature = hmac.new(
-        app_secret.encode('utf-8'),
-        signing_input.encode('ascii'),
-        hashlib.sha256,
-    ).digest()
-    return f"{signing_input}.{_b64url_encode(signature)}"
-
-
-def _get_jitsi_join_config(meeting, user):
-    """Return Jitsi connection config strictly for an already-authorized participant."""
-    domain = os.environ.get('JITSI_DOMAIN', 'meet.jit.si').strip() or 'meet.jit.si'
-    is_mod = get_user_role(user) == 'scrum_master'
-    jwt_token = _build_jitsi_jwt(domain, meeting.room_name, user, is_moderator=is_mod)
-    display_name = f"{user.first_name} {user.last_name}".strip() or user.username
-    return {
-        "jitsi_domain": domain,
-        "room_name": meeting.room_name,
-        "display_name": display_name,
-        "email": user.email or '',
-        "jwt": jwt_token,
-        "is_moderator": is_mod if jwt_token else False,
-        "jitsi_security_mode": "jwt_authenticated" if jwt_token else "public_domain_unauthenticated",
-        "security_notice": (
-            "Authenticated Jitsi JWT room enabled."
-            if jwt_token
-            else "FreeMatch AI enforces project membership before joining or recording attendance, but public meet.jit.si does not enforce server-side room authentication or lobby moderation without a self-hosted Jitsi JWT deployment."
-        ),
-    }
-
-
-def _authorize_meeting_access(user, meeting):
-    """
-    Verify server-side DB project membership and role permissions for `meeting`.
-    Returns (is_authorized: bool, is_manager: bool, denial_reason: str).
-    """
-    if not user or not getattr(user, 'is_authenticated', False) or not meeting:
-        return (False, False, "Authentication is required.")
-
-    role = get_user_role(user)
-    proj = meeting.project
-    if role == 'scrum_master':
-        if get_active_scrum_assignment(user, proj):
-            return (True, True, "")
-        return (False, False, "You are not actively assigned as Scrum Master for this project.")
-
-    if role == 'client':
-        if proj.client_id and proj.client_id == user.id:
-            return (True, False, "")
-        return (False, False, "Clients can only access meetings belonging to their own projects.")
-
-    if role == 'freelancer':
-        if user.id in _get_contracted_freelancer_ids(proj):
-            return (True, False, "")
-        return (False, False, "Freelancers can only access meetings for projects where they hold a valid contract.")
-
-    return (False, False, "You do not have permission to access this project meeting.")
-
-
-def _get_allowed_meeting_project_users(proj, sm_user=None):
-    """Return dict of {user_id: User} allowed to participate in meetings for `proj`."""
-    allowed = {}
-    if proj.client:
-        allowed[proj.client.id] = proj.client
-    for fl_id in _get_contracted_freelancer_ids(proj):
-        u = User.objects.filter(id=fl_id).select_related('profile').first()
-        if u:
-            allowed[u.id] = u
-    active_a = ScrumAssignment.objects.filter(project=proj, released_at__isnull=True).select_related('scrum_master', 'scrum_master__profile').first()
-    if active_a and active_a.scrum_master:
-        allowed[active_a.scrum_master.id] = active_a.scrum_master
-    elif sm_user:
-        allowed[sm_user.id] = sm_user
-    return allowed
-
-
-def _generate_unique_room_name(proj):
-    for _ in range(10):
-        candidate = f"freematch-p{proj.id}-{secrets.token_hex(6)}"
-        if not Meeting.objects.filter(room_name=candidate).exists():
-            return candidate
-    return f"freematch-p{proj.id}-{secrets.token_hex(10)}"
-
-
-def _notify_meeting_participants(meeting, event_kind, actor_user):
-    """
-    Notify invited Client and Freelancers (never duplicate same event for same user)
-    using the existing Notification model & create_event_notification helper.
-    """
-    recipients = list(meeting.invited_participants.all())
-    # Also ensure project client is notified if invited, or contracted invited users
-    time_window = f"{meeting.start_time.strftime('%H:%M')} - {meeting.end_time.strftime('%H:%M')} ({meeting.timezone_name})"
-    date_str = meeting.meeting_date.isoformat()
-
-    if event_kind == 'created':
-        title_text = f"Meeting Scheduled: {meeting.title}"
-        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' on {date_str} at {time_window}."
-        key_prefix = f"MEETING_INVITE_{meeting.id}"
-    elif event_kind == 'updated':
-        title_text = f"Meeting Updated: {meeting.title}"
-        body_text = f"{meeting.meeting_type} details updated: {date_str} at {time_window} (Status: {meeting.status})."
-        key_prefix = f"MEETING_UPD_{meeting.id}_{int(timezone.now().timestamp())}"
-    elif event_kind == 'cancelled':
-        title_text = f"Meeting Cancelled: {meeting.title}"
-        body_text = f"{meeting.meeting_type} scheduled for {date_str} at {time_window} has been cancelled."
-        key_prefix = f"MEETING_CANCEL_{meeting.id}"
-    else:
-        return
-
-    actor_name = f"{actor_user.first_name} {actor_user.last_name}".strip() or actor_user.username
-    for rec in recipients:
-        if actor_user and rec.id == actor_user.id:
-            continue
-        try:
-            create_event_notification(
-                user=rec,
-                notification_type='meeting',
-                title=title_text[:200],
-                message=body_text,
-                source_id=f"meeting_{meeting.id}",
-                event_key=f"{rec.id}:{key_prefix}",
-                project_id=str(meeting.project_id),
-                project_name=meeting.project.title,
-                related_user_id=str(actor_user.id) if actor_user else '',
-                related_user_name=actor_name,
-            )
-        except Exception:
-            pass
-
-
-def _serialize_meeting_attendance(att):
-    p = att.participant
-    return {
-        "id": att.id,
-        "participant_id": p.id,
-        "user_id": p.username,
-        "name": f"{p.first_name} {p.last_name}".strip() or p.username,
-        "email": p.email,
-        "role": get_user_role(p),
-        "status": att.status,
-        "joined_at": att.joined_at.isoformat() if att.joined_at else None,
-        "joined_at_display": format_ist_datetime(att.joined_at) if att.joined_at else None,
-        "left_at": att.left_at.isoformat() if att.left_at else None,
-        "left_at_display": format_ist_datetime(att.left_at) if att.left_at else None,
-    }
-
-
-def _serialize_action_item(item):
-    resp = item.responsible_person
-    resp_name = (
-        (f"{resp.first_name} {resp.last_name}".strip() or resp.username)
-        if resp
-        else 'Unassigned'
-    )
-    return {
-        "id": item.id,
-        "meeting_id": item.meeting_id,
-        "project_id": item.project_id,
-        "scrum_task_id": item.scrum_task_id,
-        "scrum_task_title": item.scrum_task.title if item.scrum_task else None,
-        "title": item.title,
-        "description": item.description,
-        "responsible_person_id": resp.id if resp else None,
-        "responsible_person_user_id": resp.username if resp else None,
-        "responsible_person_name": resp_name,
-        "deadline": item.deadline.isoformat() if item.deadline else None,
-        "status": item.status,
-        "created_at": item.created_at.isoformat() if item.created_at else None,
-        "updated_at": item.updated_at.isoformat() if item.updated_at else None,
-    }
-
-
-def _serialize_meeting(meeting, include_records=False):
-    creator = meeting.created_by
-    creator_name = (
-        (f"{creator.first_name} {creator.last_name}".strip() or creator.username)
-        if creator
-        else 'Scrum Master'
-    )
-    participants = [
-        {
-            "id": u.id,
-            "user_id": u.username,
-            "name": f"{u.first_name} {u.last_name}".strip() or u.username,
-            "email": u.email,
-            "role": get_user_role(u),
-        }
-        for u in meeting.invited_participants.select_related('profile').all()
-    ]
-    attendance_qs = meeting.attendance_records.select_related('participant', 'participant__profile').all()
-    attendance_list = [_serialize_meeting_attendance(a) for a in attendance_qs]
-
-    minutes_obj = getattr(meeting, 'minutes', None)
-    minutes_data = None
-    if minutes_obj:
-        author = minutes_obj.updated_by or minutes_obj.created_by
-        minutes_data = {
-            "id": minutes_obj.id,
-            "summary": minutes_obj.summary,
-            "discussion_points": minutes_obj.discussion_points,
-            "decisions_made": minutes_obj.decisions_made,
-            "updated_by_name": (f"{author.first_name} {author.last_name}".strip() or author.username) if author else 'Scrum Master',
-            "updated_at": minutes_obj.updated_at.isoformat() if minutes_obj.updated_at else None,
-            "updated_at_display": format_ist_datetime(minutes_obj.updated_at) if minutes_obj.updated_at else '',
-        }
-
-    action_items_list = [
-        _serialize_action_item(it)
-        for it in meeting.action_items.select_related('responsible_person', 'scrum_task').all()
-    ]
-
-    payload = {
-        "id": meeting.id,
-        "project_id": meeting.project_id,
-        "project_title": meeting.project.title if meeting.project else '',
-        "title": meeting.title,
-        "description": meeting.description,
-        "agenda": meeting.agenda,
-        "meeting_type": meeting.meeting_type,
-        "meeting_date": meeting.meeting_date.isoformat() if meeting.meeting_date else None,
-        "start_time": meeting.start_time.strftime('%H:%M') if meeting.start_time else None,
-        "end_time": meeting.end_time.strftime('%H:%M') if meeting.end_time else None,
-        "timezone": meeting.timezone_name,
-        "room_name": meeting.room_name,
-        "status": meeting.status,
-        "created_by_id": meeting.created_by_id,
-        "created_by_name": creator_name,
-        "invited_participants": participants,
-        "participants_count": len(participants),
-        "attendance_count": sum(1 for a in attendance_list if a['status'] in ('Joined', 'Present', 'Left')),
-        "has_minutes": bool(minutes_data),
-        "action_items_count": len(action_items_list),
-        "created_at": meeting.created_at.isoformat() if meeting.created_at else None,
-        "updated_at": meeting.updated_at.isoformat() if meeting.updated_at else None,
-    }
-    if include_records:
-        payload["attendance"] = attendance_list
-        payload["minutes"] = minutes_data
-        payload["action_items"] = action_items_list
-    return payload
-
-
-def _find_participant_schedule_conflict(participant_ids, meeting_date, start_time, end_time, exclude_meeting_id=None):
-    """Return (conflicting_meeting, user) if any participant already has an overlapping Scheduled/Ongoing meeting."""
-    if not participant_ids:
-        return (None, None)
-    qs = Meeting.objects.filter(
-        status__in=['Scheduled', 'Ongoing'],
-        meeting_date=meeting_date,
-        start_time__lt=end_time,
-        end_time__gt=start_time,
-    ).filter(
-        Q(created_by_id__in=participant_ids) | Q(invited_participants__id__in=participant_ids)
-    ).distinct()
-    if exclude_meeting_id is not None:
-        qs = qs.exclude(id=exclude_meeting_id)
-    conflict = qs.first()
-    if not conflict:
-        return (None, None)
-    conflict_user = None
-    if conflict.created_by_id in participant_ids:
-        conflict_user = conflict.created_by
-    else:
-        conflict_user = conflict.invited_participants.filter(id__in=participant_ids).first()
-    return (conflict, conflict_user)
-
-
-@api_view(['GET', 'POST'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_meetings_api(request, project_id):
-    """Scrum Master-only: List or schedule project meetings for an actively assigned project."""
-    proj = _resolve_project_param(project_id)
-    if not proj:
-        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    assignment = get_active_scrum_assignment(request.user, proj)
-    if not assignment:
-        return Response(
-            {"error": "You are not actively assigned as Scrum Master for this project."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    allowed_map = _get_allowed_meeting_project_users(proj, request.user)
-
-    if request.method == 'GET':
-        status_filter = (request.GET.get('status') or 'all').strip().lower()
-        date_filter = (request.GET.get('date') or '').strip()
-        search_q = (request.GET.get('search') or '').strip().lower()
-
-        all_meetings = list(
-            Meeting.objects.filter(project=proj)
-            .select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
-            .prefetch_related('invited_participants', 'invited_participants__profile', 'attendance_records', 'attendance_records__participant', 'action_items', 'action_items__responsible_person', 'action_items__scrum_task')
-            .order_by('-meeting_date', '-start_time')
-        )
-
-        overview = {
-            "total": len(all_meetings),
-            "scheduled": sum(1 for m in all_meetings if m.status == 'Scheduled'),
-            "ongoing": sum(1 for m in all_meetings if m.status == 'Ongoing'),
-            "completed": sum(1 for m in all_meetings if m.status == 'Completed'),
-            "cancelled": sum(1 for m in all_meetings if m.status == 'Cancelled'),
-        }
-
-        filtered = []
-        for m in all_meetings:
-            if status_filter != 'all' and m.status.lower() != status_filter:
-                continue
-            if date_filter and m.meeting_date.isoformat() != date_filter:
-                continue
-            if search_q and search_q not in (m.title or '').lower() and search_q not in (m.agenda or '').lower():
-                continue
-            filtered.append(m)
-
-        project_tasks = [
-            {"id": st.id, "title": st.title, "status": st.status}
-            for st in ScrumTask.objects.filter(project=proj).order_by('-created_at')
-        ]
-
-        allowed_participants = [
-            {
-                "id": u.id,
-                "user_id": u.username,
-                "name": f"{u.first_name} {u.last_name}".strip() or u.username,
-                "email": u.email,
-                "role": get_user_role(u),
-            }
-            for u in allowed_map.values()
-        ]
-
-        return Response({
-            "project_id": proj.id,
-            "project_title": proj.title,
-            "meetings": [_serialize_meeting(m, include_records=True) for m in filtered],
-            "overview": overview,
-            "allowed_participants": allowed_participants,
-            "project_tasks": project_tasks,
-        }, status=status.HTTP_200_OK)
-
-    # POST: Schedule a new meeting
-    data = request.data or {}
-    title = (data.get('title') or '').strip()
-    description = (data.get('description') or '').strip()
-    agenda = (data.get('agenda') or '').strip()
-    meeting_type = (data.get('meeting_type') or 'Daily Scrum').strip()
-    meeting_date = _parse_date_field(data.get('meeting_date'))
-    start_time = _parse_time_field(data.get('start_time'))
-    end_time = _parse_time_field(data.get('end_time'))
-    tz_name = (data.get('timezone') or 'Asia/Kolkata').strip() or 'Asia/Kolkata'
-    requested_status = (data.get('status') or 'Scheduled').strip()
-    custom_room = (data.get('room_name') or '').strip()
-
-    if not title:
-        return Response({"error": "Meeting title is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if meeting_type not in VALID_MEETING_TYPES:
-        return Response(
-            {"error": f"Invalid meeting_type. Must be one of: {', '.join(VALID_MEETING_TYPES)}."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    if requested_status not in VALID_MEETING_STATUSES:
-        return Response(
-            {"error": f"Invalid meeting status. Must be one of: {', '.join(VALID_MEETING_STATUSES)}."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    if not meeting_date:
-        return Response({"error": "Valid meeting_date (YYYY-MM-DD) is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if meeting_date < timezone.localdate() and requested_status in ('Scheduled', 'Ongoing'):
-        return Response(
-            {"error": "Cannot schedule a new meeting in the past."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-    if not start_time or not end_time:
-        return Response({"error": "Valid start_time and end_time (HH:MM) are required."}, status=status.HTTP_400_BAD_REQUEST)
-    if end_time <= start_time:
-        return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
-
-    if custom_room:
-        if Meeting.objects.filter(room_name=custom_room).exists():
-            return Response(
-                {"error": "Duplicate meeting room identifier. Please use a unique room name."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        room_name = custom_room
-    else:
-        room_name = _generate_unique_room_name(proj)
-
-    raw_invited = data.get('invited_participant_ids')
-    invited_users = []
-    if raw_invited is not None:
-        if not isinstance(raw_invited, list):
-            return Response({"error": "invited_participant_ids must be a list of user IDs."}, status=status.HTTP_400_BAD_REQUEST)
-        for uid in raw_invited:
-            uid_str = str(uid).strip()
-            if not uid_str.isdigit() or int(uid_str) not in allowed_map:
-                return Response(
-                    {"error": f"User '{uid}' is not an authorized member of project '{proj.title}'."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            invited_users.append(allowed_map[int(uid_str)])
-    else:
-        invited_users = [u for u in allowed_map.values() if u.id != request.user.id]
-
-    if request.user.id in allowed_map and request.user not in invited_users:
-        invited_users.append(request.user)
-
-    check_participant_ids = [u.id for u in invited_users]
-    if requested_status in ('Scheduled', 'Ongoing'):
-        conflict, conflict_u = _find_participant_schedule_conflict(
-            check_participant_ids, meeting_date, start_time, end_time
-        )
-        if conflict:
-            c_name = (
-                f"{conflict_u.first_name} {conflict_u.last_name}".strip() or conflict_u.username
-                if conflict_u
-                else 'a participant'
-            )
-            return Response(
-                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' ({conflict.start_time.strftime('%H:%M')} - {conflict.end_time.strftime('%H:%M')}) on {meeting_date.isoformat()}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-    try:
-        meeting = Meeting.objects.create(
-            project=proj,
-            title=title,
-            description=description,
-            agenda=agenda,
-            meeting_type=meeting_type,
-            meeting_date=meeting_date,
-            start_time=start_time,
-            end_time=end_time,
-            timezone_name=tz_name,
-            room_name=room_name,
-            created_by=request.user,
-            status=requested_status,
-        )
-    except IntegrityError:
-        return Response({"error": "Duplicate meeting room identifier."}, status=status.HTTP_409_CONFLICT)
-
-    meeting.invited_participants.set(invited_users)
-    for u in invited_users:
-        MeetingAttendance.objects.get_or_create(
-            meeting=meeting,
-            participant=u,
-            defaults={"status": "Invited"},
-        )
-
-    _notify_meeting_participants(meeting, 'created', request.user)
-    return Response(
-        {
-            "message": f"Meeting '{meeting.title}' scheduled successfully.",
-            "meeting": _serialize_meeting(meeting, include_records=True),
-        },
-        status=status.HTTP_201_CREATED,
-    )
-
-
-@api_view(['GET', 'PATCH', 'PUT'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_meeting_detail_api(request, project_id, meeting_id):
-    """Scrum Master-only: View or update a scheduled meeting for an actively assigned project."""
-    proj = _resolve_project_param(project_id)
-    if not proj:
-        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    assignment = get_active_scrum_assignment(request.user, proj)
-    if not assignment:
-        return Response(
-            {"error": "You are not actively assigned as Scrum Master for this project."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    meeting = Meeting.objects.filter(id=meeting_id, project=proj).first()
-    if not meeting:
-        return Response({"error": "Meeting not found in this project."}, status=status.HTTP_404_NOT_FOUND)
-
-    if request.method == 'GET':
-        return Response({"meeting": _serialize_meeting(meeting, include_records=True)}, status=status.HTTP_200_OK)
-
-    data = request.data or {}
-    new_title = str(data.get('title') if 'title' in data else meeting.title).strip()
-    new_desc = str(data.get('description') if 'description' in data else meeting.description).strip()
-    new_agenda = str(data.get('agenda') if 'agenda' in data else meeting.agenda).strip()
-    new_type = str(data.get('meeting_type') if 'meeting_type' in data else meeting.meeting_type).strip()
-    new_status = str(data.get('status') if 'status' in data else meeting.status).strip()
-    new_date = _parse_date_field(data.get('meeting_date')) if 'meeting_date' in data else meeting.meeting_date
-    new_start = _parse_time_field(data.get('start_time')) if 'start_time' in data else meeting.start_time
-    new_end = _parse_time_field(data.get('end_time')) if 'end_time' in data else meeting.end_time
-    new_tz = str(data.get('timezone') if 'timezone' in data else meeting.timezone_name).strip() or 'Asia/Kolkata'
-
-    if not new_title:
-        return Response({"error": "Meeting title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
-    if new_type not in VALID_MEETING_TYPES:
-        return Response({"error": f"Invalid meeting_type."}, status=status.HTTP_400_BAD_REQUEST)
-    if new_status not in VALID_MEETING_STATUSES:
-        return Response({"error": f"Invalid meeting status."}, status=status.HTTP_400_BAD_REQUEST)
-    if not new_date or not new_start or not new_end:
-        return Response({"error": "Valid meeting_date, start_time, and end_time are required."}, status=status.HTTP_400_BAD_REQUEST)
-    if new_end <= new_start:
-        return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
-
-    allowed_map = _get_allowed_meeting_project_users(proj, request.user)
-    if 'invited_participant_ids' in data:
-        raw_invited = data.get('invited_participant_ids')
-        if not isinstance(raw_invited, list):
-            return Response({"error": "invited_participant_ids must be a list."}, status=status.HTTP_400_BAD_REQUEST)
-        invited_users = []
-        for uid in raw_invited:
-            uid_str = str(uid).strip()
-            if not uid_str.isdigit() or int(uid_str) not in allowed_map:
-                return Response(
-                    {"error": f"User '{uid}' is not an authorized member of project '{proj.title}'."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            invited_users.append(allowed_map[int(uid_str)])
-        if request.user.id in allowed_map and request.user not in invited_users:
-            invited_users.append(request.user)
-    else:
-        invited_users = list(meeting.invited_participants.all())
-
-    if new_status in ('Scheduled', 'Ongoing'):
-        conflict, conflict_u = _find_participant_schedule_conflict(
-            [u.id for u in invited_users], new_date, new_start, new_end, exclude_meeting_id=meeting.id
-        )
-        if conflict:
-            c_name = (
-                f"{conflict_u.first_name} {conflict_u.last_name}".strip() or conflict_u.username
-                if conflict_u
-                else 'a participant'
-            )
-            return Response(
-                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' on {new_date.isoformat()}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-    old_status = meeting.status
-    meeting.title = new_title
-    meeting.description = new_desc
-    meeting.agenda = new_agenda
-    meeting.meeting_type = new_type
-    meeting.status = new_status
-    meeting.meeting_date = new_date
-    meeting.start_time = new_start
-    meeting.end_time = new_end
-    meeting.timezone_name = new_tz
-    meeting.save()
-
-    if 'invited_participant_ids' in data:
-        meeting.invited_participants.set(invited_users)
-        for u in invited_users:
-            MeetingAttendance.objects.get_or_create(
-                meeting=meeting,
-                participant=u,
-                defaults={"status": "Invited"},
-            )
-
-    notify_kind = 'cancelled' if (new_status == 'Cancelled' and old_status != 'Cancelled') else 'updated'
-    _notify_meeting_participants(meeting, notify_kind, request.user)
-
-    return Response(
-        {
-            "message": f"Meeting '{meeting.title}' updated.",
-            "meeting": _serialize_meeting(meeting, include_records=True),
-        },
-        status=status.HTTP_200_OK,
-    )
-
-
-@api_view(['POST'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_cancel_meeting_api(request, project_id, meeting_id):
-    """Scrum Master-only: Cancel a scheduled/ongoing meeting and notify participants."""
-    proj = _resolve_project_param(project_id)
-    if not proj:
-        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    assignment = get_active_scrum_assignment(request.user, proj)
-    if not assignment:
-        return Response(
-            {"error": "You are not actively assigned as Scrum Master for this project."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    meeting = Meeting.objects.filter(id=meeting_id, project=proj).first()
-    if not meeting:
-        return Response({"error": "Meeting not found in this project."}, status=status.HTTP_404_NOT_FOUND)
-
-    if meeting.status == 'Cancelled':
-        return Response({"error": "Meeting is already cancelled."}, status=status.HTTP_400_BAD_REQUEST)
-    if meeting.status == 'Completed':
-        return Response({"error": "Completed meetings cannot be cancelled."}, status=status.HTTP_400_BAD_REQUEST)
-
-    meeting.status = 'Cancelled'
-    meeting.save(update_fields=['status', 'updated_at'])
-    _notify_meeting_participants(meeting, 'cancelled', request.user)
-
-    return Response(
-        {
-            "message": f"Meeting '{meeting.title}' cancelled.",
-            "meeting": _serialize_meeting(meeting, include_records=True),
-        },
-        status=status.HTTP_200_OK,
-    )
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def my_meetings_api(request):
-    """Return meetings accessible strictly to the authenticated user (Client, contracted Freelancer, or assigned SM)."""
-    role = get_user_role(request.user)
-    status_filter = (request.GET.get('status') or 'all').strip().lower()
-    project_filter = (request.GET.get('project_id') or '').strip()
-
-    if role == 'scrum_master':
-        proj_ids = list(
-            ScrumAssignment.objects.filter(scrum_master=request.user, released_at__isnull=True)
-            .values_list('project_id', flat=True)
-        )
-    elif role == 'client':
-        proj_ids = list(Project.objects.filter(client=request.user).values_list('id', flat=True))
-    elif role == 'freelancer':
-        fl_contracts = Contract.objects.filter(
-            Q(freelancer=request.user)
-            | Q(freelancer_id_str__iexact=request.user.username)
-            | Q(freelancer_id_str__iexact=request.user.email)
-        ).exclude(status__in=['Cancelled', 'Archived', 'Terminated'])
-        proj_ids = list({c.project_id for c in fl_contracts if c.project_id})
-    else:
-        return Response({"error": "Meetings are available only to Clients, Freelancers, and Scrum Masters."}, status=status.HTTP_403_FORBIDDEN)
-
-    if project_filter:
-        resolved = _resolve_project_param(project_filter)
-        if resolved and resolved.id in proj_ids:
-            proj_ids = [resolved.id]
-        else:
-            proj_ids = []
-
-    qs = (
-        Meeting.objects.filter(project_id__in=proj_ids)
-        .select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
-        .prefetch_related('invited_participants', 'invited_participants__profile', 'attendance_records', 'attendance_records__participant', 'action_items', 'action_items__responsible_person', 'action_items__scrum_task')
-        .order_by('-meeting_date', '-start_time')
-    )
-    all_meetings = list(qs)
-    overview = {
-        "total": len(all_meetings),
-        "scheduled": sum(1 for m in all_meetings if m.status == 'Scheduled'),
-        "ongoing": sum(1 for m in all_meetings if m.status == 'Ongoing'),
-        "completed": sum(1 for m in all_meetings if m.status == 'Completed'),
-        "cancelled": sum(1 for m in all_meetings if m.status == 'Cancelled'),
-    }
-
-    filtered = [
-        m for m in all_meetings
-        if status_filter == 'all' or m.status.lower() == status_filter
-    ]
-
-    return Response({
-        "meetings": [_serialize_meeting(m, include_records=True) for m in filtered],
-        "overview": overview,
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def meeting_detail_api(request, meeting_id):
-    """View full meeting details, attendance, minutes, and action items for authorized project members."""
-    meeting = Meeting.objects.select_related('project', 'created_by', 'minutes').filter(id=meeting_id).first()
-    if not meeting:
-        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
-    if not allowed:
-        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
-
-    return Response({
-        "meeting": _serialize_meeting(meeting, include_records=True),
-        "can_manage": is_manager,
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['POST'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def meeting_join_api(request, meeting_id):
-    """Verify membership, record attendance join timestamp, and return Jitsi join configuration."""
-    meeting = Meeting.objects.select_related('project', 'created_by').filter(id=meeting_id).first()
-    if not meeting:
-        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
-    if not allowed:
-        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
-
-    if meeting.status == 'Cancelled':
-        return Response({"error": "Cannot join a cancelled meeting."}, status=status.HTTP_400_BAD_REQUEST)
-    if meeting.status == 'Completed':
-        return Response({"error": "This meeting has already been completed."}, status=status.HTTP_400_BAD_REQUEST)
-
-    now_ts = timezone.now()
-    att, _ = MeetingAttendance.objects.get_or_create(
-        meeting=meeting,
-        participant=request.user,
-        defaults={"joined_at": now_ts, "status": "Joined"},
-    )
-    if not att.joined_at:
-        att.joined_at = now_ts
-    att.status = 'Joined'
-    att.save(update_fields=['joined_at', 'status', 'updated_at'])
-
-    if meeting.status == 'Scheduled':
-        meeting.status = 'Ongoing'
-        meeting.save(update_fields=['status', 'updated_at'])
-
-    return Response({
-        "message": f"Joined meeting '{meeting.title}'.",
-        "jitsi": _get_jitsi_join_config(meeting, request.user),
-        "attendance": _serialize_meeting_attendance(att),
-        "meeting": _serialize_meeting(meeting, include_records=True),
-        "can_manage": is_manager,
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['POST'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def meeting_leave_api(request, meeting_id):
-    """Verify membership and record server-verified leave timestamp for authenticated user."""
-    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
-    if not meeting:
-        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    allowed, _, reason = _authorize_meeting_access(request.user, meeting)
-    if not allowed:
-        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
-
-    now_ts = timezone.now()
-    att = MeetingAttendance.objects.filter(meeting=meeting, participant=request.user).first()
-    if not att:
-        att = MeetingAttendance.objects.create(
-            meeting=meeting,
-            participant=request.user,
-            joined_at=now_ts,
-            left_at=now_ts,
-            status='Left',
-        )
-    else:
-        if not att.joined_at:
-            att.joined_at = now_ts
-        att.left_at = now_ts
-        att.status = 'Left'
-        att.save(update_fields=['joined_at', 'left_at', 'status', 'updated_at'])
-
-    return Response({
-        "message": "Recorded meeting departure.",
-        "attendance": _serialize_meeting_attendance(att),
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['GET', 'POST'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def meeting_attendance_api(request, meeting_id):
-    """GET: View attendance roster (authorized members). POST: Scrum Master marks attendance status."""
-    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
-    if not meeting:
-        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
-    if not allowed:
-        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
-
-    if request.method == 'GET':
-        records = meeting.attendance_records.select_related('participant', 'participant__profile').all()
-        return Response({
-            "meeting_id": meeting.id,
-            "attendance": [_serialize_meeting_attendance(a) for a in records],
-        }, status=status.HTTP_200_OK)
-
-    if not is_manager:
-        return Response(
-            {"error": "Only the assigned Scrum Master can manually update attendance records."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    data = request.data or {}
-    p_raw = data.get('participant_id')
-    new_status = str(data.get('status') or '').strip()
-    if not p_raw or not str(p_raw).isdigit():
-        return Response({"error": "Valid participant_id is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if new_status not in VALID_ATTENDANCE_STATUSES:
-        return Response(
-            {"error": f"Invalid attendance status. Must be one of: {', '.join(VALID_ATTENDANCE_STATUSES)}."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
-    p_id = int(str(p_raw))
-    if p_id not in allowed_map:
-        return Response({"error": "Participant does not belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
-
-    att, _ = MeetingAttendance.objects.get_or_create(
-        meeting=meeting,
-        participant=allowed_map[p_id],
-        defaults={"status": new_status},
-    )
-    att.status = new_status
-    if new_status in ('Joined', 'Present') and not att.joined_at:
-        att.joined_at = timezone.now()
-    att.save()
-
-    return Response({"attendance": _serialize_meeting_attendance(att)}, status=status.HTTP_200_OK)
-
-
-@api_view(['GET', 'POST', 'PUT', 'PATCH'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def meeting_minutes_api(request, meeting_id):
-    """GET: View meeting minutes & action items. POST/PUT/PATCH: Assigned Scrum Master writes manual minutes."""
-    meeting = Meeting.objects.select_related('project', 'minutes').filter(id=meeting_id).first()
-    if not meeting:
-        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
-    if not allowed:
-        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
-
-    if request.method == 'GET':
-        serialized = _serialize_meeting(meeting, include_records=True)
-        return Response({
-            "meeting_id": meeting.id,
-            "minutes": serialized.get('minutes'),
-            "action_items": serialized.get('action_items', []),
-            "can_manage": is_manager,
-        }, status=status.HTTP_200_OK)
-
-    if not is_manager:
-        return Response(
-            {"error": "Only the project's assigned Scrum Master can create or edit meeting minutes."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    data = request.data or {}
-    summary = str(data.get('summary') or '').strip()
-    discussion_points = str(data.get('discussion_points') or '').strip()
-    decisions_made = str(data.get('decisions_made') or '').strip()
-
-    if not summary and not discussion_points and not decisions_made:
-        return Response(
-            {"error": "Provide at least summary, discussion_points, or decisions_made."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    minutes_obj, created = MeetingMinute.objects.get_or_create(
-        meeting=meeting,
-        defaults={
-            "summary": summary,
-            "discussion_points": discussion_points,
-            "decisions_made": decisions_made,
-            "created_by": request.user,
-            "updated_by": request.user,
-        },
-    )
-    if not created:
-        if 'summary' in data:
-            minutes_obj.summary = summary
-        if 'discussion_points' in data:
-            minutes_obj.discussion_points = discussion_points
-        if 'decisions_made' in data:
-            minutes_obj.decisions_made = decisions_made
-        minutes_obj.updated_by = request.user
-        minutes_obj.save()
-
-    return Response(
-        {
-            "message": "Meeting minutes saved.",
-            "meeting": _serialize_meeting(meeting, include_records=True),
-        },
-        status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
-    )
-
-
-@api_view(['GET', 'POST'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def meeting_action_items_api(request, meeting_id):
-    """GET: View action items for authorized members. POST: Assigned Scrum Master creates action items."""
-    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
-    if not meeting:
-        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
-    if not allowed:
-        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
-
-    if request.method == 'GET':
-        items = meeting.action_items.select_related('responsible_person', 'scrum_task').all()
-        return Response({
-            "meeting_id": meeting.id,
-            "action_items": [_serialize_action_item(i) for i in items],
-        }, status=status.HTTP_200_OK)
-
-    if not is_manager:
-        return Response(
-            {"error": "Only the project's assigned Scrum Master can create action items."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    data = request.data or {}
-    title = str(data.get('title') or '').strip()
-    description = str(data.get('description') or '').strip()
-    item_status = str(data.get('status') or 'Open').strip()
-    deadline = _parse_date_field(data.get('deadline'))
-    resp_raw = data.get('responsible_person_id')
-    task_raw = data.get('scrum_task_id')
-
-    if not title:
-        return Response({"error": "Action item title is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if item_status not in VALID_ACTION_ITEM_STATUSES:
-        return Response({"error": "Invalid action item status."}, status=status.HTTP_400_BAD_REQUEST)
-    if 'deadline' in data and data.get('deadline') and not deadline:
-        return Response({"error": "Invalid deadline date (expected YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
-
-    allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
-    resp_user = None
-    if resp_raw is not None and str(resp_raw).strip() != '':
-        resp_str = str(resp_raw).strip()
-        if not resp_str.isdigit() or int(resp_str) not in allowed_map:
-            return Response(
-                {"error": "Responsible person must belong to this project."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        resp_user = allowed_map[int(resp_str)]
-
-    linked_task = None
-    if task_raw is not None and str(task_raw).strip() != '':
-        task_str = str(task_raw).strip()
-        linked_task = ScrumTask.objects.filter(id=int(task_str), project=meeting.project).first() if task_str.isdigit() else None
-        if not linked_task:
-            return Response(
-                {"error": "Referenced ScrumTask does not belong to this project."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-    item = MeetingActionItem.objects.create(
-        meeting=meeting,
-        project=meeting.project,
-        scrum_task=linked_task,
-        title=title,
-        description=description,
-        responsible_person=resp_user,
-        deadline=deadline,
-        status=item_status,
-        created_by=request.user,
-    )
-
-    if resp_user and resp_user.id != request.user.id:
-        try:
-            create_event_notification(
-                user=resp_user,
-                notification_type='meeting',
-                title=f"Action Item Assigned: {item.title}",
-                message=f"From meeting '{meeting.title}' ({meeting.project.title})" + (f" • Due {deadline.isoformat()}" if deadline else ''),
-                source_id=f"action_item_{item.id}",
-                event_key=f"{resp_user.id}:ACTION_ITEM:{item.id}",
-                project_id=str(meeting.project_id),
-                project_name=meeting.project.title,
-            )
-        except Exception:
-            pass
-
-    return Response(
-        {"action_item": _serialize_action_item(item)},
-        status=status.HTTP_201_CREATED,
-    )
-
-
-@api_view(['PATCH', 'PUT'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated])
-def meeting_action_item_detail_api(request, meeting_id, item_id):
-    """Update a meeting action item (assigned Scrum Master or responsible participant status update)."""
-    meeting = Meeting.objects.select_related('project').filter(id=meeting_id).first()
-    if not meeting:
-        return Response({"error": "Meeting not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    allowed, is_manager, reason = _authorize_meeting_access(request.user, meeting)
-    if not allowed:
-        return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
-
-    item = MeetingActionItem.objects.filter(id=item_id, meeting=meeting).first()
-    if not item:
-        return Response({"error": "Action item not found in this meeting."}, status=status.HTTP_404_NOT_FOUND)
-
-    is_responsible = item.responsible_person_id == request.user.id
-    if not is_manager and not is_responsible:
-        return Response({"error": "Only the Scrum Master or responsible assignee can update this action item."}, status=status.HTTP_403_FORBIDDEN)
-
-    data = request.data or {}
-    if not is_manager:
-        disallowed = [k for k in data.keys() if k != 'status']
-        if disallowed:
-            return Response(
-                {"error": "Participants can only update action item status."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-    if 'status' in data:
-        new_st = str(data.get('status') or '').strip()
-        if new_st not in VALID_ACTION_ITEM_STATUSES:
-            return Response({"error": "Invalid action item status."}, status=status.HTTP_400_BAD_REQUEST)
-        item.status = new_st
-
-    if is_manager:
-        if 'title' in data:
-            nt = str(data.get('title') or '').strip()
-            if not nt:
-                return Response({"error": "Action item title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
-            item.title = nt
-        if 'description' in data:
-            item.description = str(data.get('description') or '').strip()
-        if 'deadline' in data:
-            if data.get('deadline'):
-                dl = _parse_date_field(data.get('deadline'))
-                if not dl:
-                    return Response({"error": "Invalid deadline date."}, status=status.HTTP_400_BAD_REQUEST)
-                item.deadline = dl
-            else:
-                item.deadline = None
-        if 'responsible_person_id' in data:
-            raw_r = data.get('responsible_person_id')
-            if raw_r is None or str(raw_r).strip() == '':
-                item.responsible_person = None
-            else:
-                allowed_map = _get_allowed_meeting_project_users(meeting.project, request.user)
-                if not str(raw_r).strip().isdigit() or int(str(raw_r).strip()) not in allowed_map:
-                    return Response({"error": "Responsible person must belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
-                item.responsible_person = allowed_map[int(str(raw_r).strip())]
-
-    item.save()
-    return Response({"action_item": _serialize_action_item(item)}, status=status.HTTP_200_OK)
-
-
-# ==============================================================================
-# PHASE 2 - STAGE 6: SCRUM MASTER REPORTS, ANALYTICS & PDF GENERATION APIS
-# ==============================================================================
-
-def _parse_report_filters(request, proj):
-    """
-    Validate and parse Stage 6 report filters strictly from query parameters.
-    Returns (filters_dict, error_response_or_None).
-    """
-    sprint_raw = (request.GET.get('sprint_id') or 'all').strip()
-    fl_raw = (request.GET.get('freelancer_id') or 'all').strip()
-    status_raw = (request.GET.get('status') or 'all').strip()
-    priority_raw = (request.GET.get('priority') or 'all').strip()
-    start_raw = (request.GET.get('start_date') or '').strip()
-    end_raw = (request.GET.get('end_date') or '').strip()
-
-    sprint_id = None
-    if sprint_raw and sprint_raw.lower() != 'all':
-        if not sprint_raw.isdigit() or not Sprint.objects.filter(id=int(sprint_raw), project=proj).exists():
-            return None, Response(
-                {"error": "Selected sprint does not belong to this project."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        sprint_id = int(sprint_raw)
-
-    freelancer_id = None
-    if fl_raw and fl_raw.lower() != 'all':
-        if not fl_raw.isdigit() or int(fl_raw) not in _get_contracted_freelancer_ids(proj):
-            return None, Response(
-                {"error": "Selected freelancer is not contracted on this project."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        freelancer_id = int(fl_raw)
-
-    task_status = None
-    if status_raw and status_raw.lower() != 'all':
-        matched = next((s for s in VALID_SCRUM_TASK_STATUSES if s.lower() == status_raw.lower()), None)
-        if not matched:
-            return None, Response(
-                {"error": f"Invalid task status filter. Must be one of: {', '.join(VALID_SCRUM_TASK_STATUSES)}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        task_status = matched
-
-    priority = None
-    if priority_raw and priority_raw.lower() != 'all':
-        matched_p = next((p for p in VALID_SCRUM_TASK_PRIORITIES if p.lower() == priority_raw.lower()), None)
-        if not matched_p:
-            return None, Response(
-                {"error": f"Invalid priority filter. Must be one of: {', '.join(VALID_SCRUM_TASK_PRIORITIES)}."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        priority = matched_p
-
-    start_date = None
-    if start_raw:
-        start_date = _parse_date_field(start_raw)
-        if not start_date:
-            return None, Response(
-                {"error": "Invalid start_date format. Expected YYYY-MM-DD."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-    end_date = None
-    if end_raw:
-        end_date = _parse_date_field(end_raw)
-        if not end_date:
-            return None, Response(
-                {"error": "Invalid end_date format. Expected YYYY-MM-DD."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-    if start_date and end_date and end_date < start_date:
-        return None, Response(
-            {"error": "end_date cannot be earlier than start_date."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    return {
-        "sprint_id": sprint_id,
-        "freelancer_id": freelancer_id,
-        "status": task_status,
-        "priority": priority,
-        "start_date": start_date,
-        "end_date": end_date,
-    }, None
-
-
-def _task_matches_filters(task, filters):
-    """Apply Stage 6 task filters deterministically."""
-    if filters['sprint_id'] is not None and task.sprint_id != filters['sprint_id']:
-        return False
-    if filters['freelancer_id'] is not None and task.assigned_freelancer_id != filters['freelancer_id']:
-        return False
-    if filters['status'] is not None and task.status != filters['status']:
-        return False
-    if filters['priority'] is not None and task.priority != filters['priority']:
-        return False
-    if filters['start_date'] or filters['end_date']:
-        ref_date = task.due_date if task.due_date else localtime(task.created_at).date()
-        if filters['start_date'] and ref_date < filters['start_date']:
-            return False
-        if filters['end_date'] and ref_date > filters['end_date']:
-            return False
-    return True
-
-
-def _build_scrum_master_project_report(proj, assignment, filters):
-    """
-    Build canonical factual report data strictly from DB models for an assigned project.
-    Never modifies Phase 1 milestones/payments or fabricates metrics.
-    """
-    today = timezone.localdate()
-    contracts = list(_get_project_contracts(proj))
-    team = _get_project_team_members(proj, contracts)
-    effective_budget = _resolve_effective_project_budget(proj)
-
-    # Milestones (read-only)
-    milestones_out = []
-    if contracts:
-        for cm in ContractMilestone.objects.filter(contract__in=contracts).select_related('contract').order_by('milestone_number'):
-            milestones_out.append({
-                "id": cm.id,
-                "contract_id": cm.contract.contract_id or f"CONTRACT-{cm.contract_id}",
-                "milestone_number": cm.milestone_number,
-                "title": cm.title,
-                "amount": cm.amount,
-                "due_date": cm.due_date or '',
-                "status": cm.status,
-            })
-
-    # Sprints
-    sprints_qs = Sprint.objects.filter(project=proj).order_by('start_date', 'id')
-    all_sprints = list(sprints_qs)
-    filtered_sprints = []
-    for sp in all_sprints:
-        if filters['sprint_id'] is not None and sp.id != filters['sprint_id']:
-            continue
-        if filters['start_date'] and sp.end_date < filters['start_date']:
-            continue
-        if filters['end_date'] and sp.start_date > filters['end_date']:
-            continue
-        filtered_sprints.append(sp)
-
-    # Scrum Tasks
-    all_tasks = list(
-        ScrumTask.objects.filter(project=proj)
-        .select_related('sprint', 'assigned_freelancer', 'created_by')
-        .prefetch_related('updates', 'updates__author')
-        .order_by('due_date', '-created_at')
-    )
-    filtered_tasks = [t for t in all_tasks if _task_matches_filters(t, filters)]
-
-    # Task Analytics & Status / Priority distributions
-    task_counts = _compute_scrum_task_overview(filtered_tasks)
-    pending_count = (
-        task_counts['todo']
-        + task_counts['in_progress']
-        + task_counts['under_review']
-        + task_counts['blocked']
-    )
-    scrum_completion_pct = (
-        int(round((task_counts['done'] / task_counts['total']) * 100))
-        if task_counts['total'] > 0
-        else 0
-    )
-
-    status_distribution = [
-        {"label": st, "count": sum(1 for t in filtered_tasks if t.status == st)}
-        for st in VALID_SCRUM_TASK_STATUSES
-    ]
-    priority_distribution = [
-        {"label": pri, "count": sum(1 for t in filtered_tasks if t.priority == pri)}
-        for pri in VALID_SCRUM_TASK_PRIORITIES
-    ]
-
-    # Sprint Performance list
-    tasks_by_sprint = {}
-    for t in filtered_tasks:
-        tasks_by_sprint.setdefault(t.sprint_id, []).append(t)
-
-    sprint_reports = []
-    for sp in filtered_sprints:
-        sp_tasks = tasks_by_sprint.get(sp.id, [])
-        sp_counts = _compute_scrum_task_overview(sp_tasks)
-        sp_total = sp_counts['total']
-        sp_pct = int(round((sp_counts['done'] / sp_total) * 100)) if sp_total > 0 else 0
-        completed_in_period = 0
-        for t in sp_tasks:
-            if t.status == 'Done' and t.updated_at:
-                upd_d = localtime(t.updated_at).date()
-                if sp.start_date <= upd_d <= sp.end_date:
-                    completed_in_period += 1
-
-        sprint_reports.append({
-            "id": sp.id,
-            "name": sp.name,
-            "objective": sp.objective,
-            "start_date": sp.start_date.isoformat(),
-            "end_date": sp.end_date.isoformat(),
-            "status": sp.status,
-            "total_tasks": sp_total,
-            "completed_tasks": sp_counts['done'],
-            "todo_tasks": sp_counts['todo'],
-            "in_progress_tasks": sp_counts['in_progress'],
-            "under_review_tasks": sp_counts['under_review'],
-            "blocked_tasks": sp_counts['blocked'],
-            "overdue_tasks": sp_counts['overdue'],
-            "completion_percentage": sp_pct,
-            "tasks_completed_in_period": completed_in_period,
-        })
-
-    sprint_summary = {
-        "total_sprints": len(filtered_sprints),
-        "planned_sprints": sum(1 for s in filtered_sprints if s.status == 'Planned'),
-        "active_sprints": sum(1 for s in filtered_sprints if s.status == 'Active'),
-        "completed_sprints": sum(1 for s in filtered_sprints if s.status == 'Completed'),
-        "cancelled_sprints": sum(1 for s in filtered_sprints if s.status == 'Cancelled'),
-    }
-
-    sprint_wise_completion = [
-        {
-            "sprint_id": sr['id'],
-            "sprint_name": sr['name'],
-            "total": sr['total_tasks'],
-            "completed": sr['completed_tasks'],
-            "completion_percentage": sr['completion_percentage'],
-        }
-        for sr in sprint_reports
-    ]
-
-    # Freelancer Task Performance (strictly contracted freelancers on proj)
-    freelancer_reports = []
-    for fl in team['freelancers']:
-        fl_id = fl.get('id')
-        if not fl_id:
-            continue
-        if filters['freelancer_id'] is not None and fl_id != filters['freelancer_id']:
-            continue
-        fl_tasks = [t for t in filtered_tasks if t.assigned_freelancer_id == fl_id]
-        fl_counts = _compute_scrum_task_overview(fl_tasks)
-        fl_total = fl_counts['total']
-        fl_pct = int(round((fl_counts['done'] / fl_total) * 100)) if fl_total > 0 else 0
-
-        recent_updates = []
-        updates_count = 0
-        for t in fl_tasks:
-            for u in t.updates.all():
-                if u.author_id == fl_id:
-                    updates_count += 1
-                recent_updates.append({
-                    "task_id": t.id,
-                    "task_title": t.title,
-                    "author_name": f"{u.author.first_name} {u.author.last_name}".strip() or u.author.username,
-                    "comment": u.comment,
-                    "status_at_update": u.status_at_update,
-                    "created_at": u.created_at.isoformat() if u.created_at else None,
-                    "created_at_display": format_ist_datetime(u.created_at) if u.created_at else '',
-                })
-        recent_updates.sort(key=lambda x: x['created_at'] or '', reverse=True)
-
-        freelancer_reports.append({
-            "freelancer_id": fl_id,
-            "user_id": fl.get('user_id', ''),
-            "name": fl.get('name', 'Freelancer'),
-            "email": fl.get('email', ''),
-            "title": fl.get('title', 'Freelancer'),
-            "contract_id": fl.get('contract_id', ''),
-            "contract_status": fl.get('contract_status', ''),
-            "assigned_tasks": fl_total,
-            "completed_tasks": fl_counts['done'],
-            "in_progress_tasks": fl_counts['in_progress'],
-            "under_review_tasks": fl_counts['under_review'],
-            "todo_tasks": fl_counts['todo'],
-            "blocked_tasks": fl_counts['blocked'],
-            "overdue_tasks": fl_counts['overdue'],
-            "completion_percentage": fl_pct,
-            "updates_count": updates_count,
-            "recent_updates": recent_updates[:8],
-        })
-
-    # Activity Trends over time (by YYYY-MM-DD)
-    trend_buckets = {}
-
-    def _ensure_bucket(d_obj):
-        if filters['start_date'] and d_obj < filters['start_date']:
-            return None
-        if filters['end_date'] and d_obj > filters['end_date']:
-            return None
-        key = d_obj.isoformat()
-        if key not in trend_buckets:
-            trend_buckets[key] = {
-                "date": key,
-                "tasks_created": 0,
-                "tasks_completed": 0,
-                "task_updates": 0,
-                "meetings_count": 0,
-                "total_events": 0,
-            }
-        return trend_buckets[key]
-
-    for t in filtered_tasks:
-        if t.created_at:
-            b = _ensure_bucket(localtime(t.created_at).date())
-            if b:
-                b['tasks_created'] += 1
-                b['total_events'] += 1
-        if t.status == 'Done' and t.updated_at:
-            b = _ensure_bucket(localtime(t.updated_at).date())
-            if b:
-                b['tasks_completed'] += 1
-                b['total_events'] += 1
-        for u in t.updates.all():
-            if u.created_at:
-                b = _ensure_bucket(localtime(u.created_at).date())
-                if b:
-                    b['task_updates'] += 1
-                    b['total_events'] += 1
-
-    for mt in Meeting.objects.filter(project=proj):
-        if mt.meeting_date:
-            b = _ensure_bucket(mt.meeting_date)
-            if b:
-                b['meetings_count'] += 1
-                b['total_events'] += 1
-
-    activity_trends = [trend_buckets[k] for k in sorted(trend_buckets.keys())]
-
-    # Overall project progress (uses Phase 1 milestone progress when milestones exist, else Scrum task progress)
-    try:
-        model_progress = proj.get_progress_percentage()
-    except Exception:
-        model_progress = 0
-    overall_progress = model_progress if milestones_out or proj.sprint_tasks.exists() or proj.status == 'Completed' else scrum_completion_pct
-
-    try:
-        expected_completion = calculate_project_deadline(proj.created_at, proj.duration)
-    except Exception:
-        expected_completion = ''
-
-    project_summary = {
-        "id": proj.id,
-        "project_key": f"proj_{proj.id}",
-        "title": proj.title,
-        "description": proj.description,
-        "category": proj.category.name if proj.category else 'Software Development',
-        "status": proj.status,
-        "approval_status": proj.approval_status,
-        "budget": effective_budget,
-        "duration": proj.duration,
-        "created_at": proj.created_at.isoformat() if proj.created_at else None,
-        "created_at_display": format_ist_date(proj.created_at) if proj.created_at else '',
-        "expected_completion": expected_completion,
-        "assigned_at": assignment.assigned_at.isoformat() if assignment.assigned_at else None,
-        "assigned_at_display": format_ist_datetime(assignment.assigned_at) if assignment.assigned_at else '',
-        "overall_progress": overall_progress,
-        "scrum_task_completion_percentage": scrum_completion_pct,
-        "client": team['client'],
-        "active_team_members_count": len(team['team_user_ids']),
-        "freelancers": team['freelancers'],
-        "milestones": milestones_out,
-    }
-
-    serialized_tasks = [_serialize_scrum_task(t) for t in filtered_tasks]
-
-    return {
-        "generated_at": timezone.now().isoformat(),
-        "generated_at_display": format_ist_datetime(timezone.now()),
-        "filters": {
-            "sprint_id": filters['sprint_id'],
-            "freelancer_id": filters['freelancer_id'],
-            "status": filters['status'],
-            "priority": filters['priority'],
-            "start_date": filters['start_date'].isoformat() if filters['start_date'] else None,
-            "end_date": filters['end_date'].isoformat() if filters['end_date'] else None,
-        },
-        "project_summary": project_summary,
-        "sprint_summary": sprint_summary,
-        "sprints": sprint_reports,
-        "task_analytics": {
-            **task_counts,
-            "pending": pending_count,
-            "completion_percentage": scrum_completion_pct,
-            "status_distribution": status_distribution,
-            "priority_distribution": priority_distribution,
-            "sprint_wise_completion": sprint_wise_completion,
-        },
-        "tasks": serialized_tasks,
-        "freelancer_performance": freelancer_reports,
-        "activity_trends": activity_trends,
-    }
-
-
-def _safe_pdf_text(val):
-    """Sanitize characters unsupported by standard Helvetica Type1 fonts (e.g. ₹ -> INR)."""
-    txt = str(val or '')
-    return txt.replace('₹', 'INR ').replace('–', '-').replace('—', '-').replace('•', '-')
-
-
-def _generate_stage6_report_pdf(report_data, report_type='project', requested_by=None):
-    """
-    Generate a paginated ReportLab PDF for 'project', 'sprint', or 'freelancer' reports
-    strictly from authorized `report_data`.
-    """
-    from reportlab.lib.pagesizes import letter
-    from reportlab.lib import colors
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
-    from reportlab.pdfgen import canvas as rl_canvas
-
-    class NumberedCanvas(rl_canvas.Canvas):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self._saved_page_states = []
-
-        def showPage(self):
-            self._saved_page_states.append(dict(self.__dict__))
-            self._startPage()
-
-        def save(self):
-            num_pages = len(self._saved_page_states)
-            for state in self._saved_page_states:
-                self.__dict__.update(state)
-                self.setFont('Helvetica', 8)
-                self.setFillColor(colors.HexColor('#64748b'))
-                self.drawString(40, 24, "FreeMatch AI - Scrum Master Report (Confidential Project Scope)")
-                self.drawRightString(letter[0] - 40, 24, f"Page {self._pageNumber} of {num_pages}")
-                super().showPage()
-            super().save()
-
-    buffer = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=letter,
-        leftMargin=40,
-        rightMargin=40,
-        topMargin=42,
-        bottomMargin=44,
-    )
-    styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        'FMTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=18, textColor=colors.HexColor('#0f172a'), spaceAfter=4
-    )
-    subtitle_style = ParagraphStyle(
-        'FMSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#475569'), spaceAfter=10
-    )
-    h2_style = ParagraphStyle(
-        'FMH2', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=12, textColor=colors.HexColor('#1d4ed8'), spaceBefore=12, spaceAfter=6
-    )
-    body_style = ParagraphStyle(
-        'FMBody', parent=styles['Normal'], fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#1e293b'), leading=13
-    )
-
-    proj_sum = report_data['project_summary']
-    sprint_sum = report_data['sprint_summary']
-    task_an = report_data['task_analytics']
-    filters = report_data['filters']
-
-    report_titles = {
-        'project': 'Project Progress Report',
-        'sprint': 'Sprint Completion Report',
-        'freelancer': 'Freelancer Task Summary Report',
-    }
-    report_label = report_titles.get(report_type, 'Project Progress Report')
-    author_name = (
-        (f"{requested_by.first_name} {requested_by.last_name}".strip() or requested_by.username)
-        if requested_by
-        else 'Scrum Master'
-    )
-
-    elements = []
-    elements.append(Paragraph(_safe_pdf_text(f"FreeMatch AI - {report_label}"), title_style))
-    elements.append(Paragraph(
-        _safe_pdf_text(
-            f"Project: {proj_sum['title']} ({proj_sum['project_key']})  |  Generated: {report_data['generated_at_display']}  |  Prepared by: {author_name}"
-        ),
-        subtitle_style,
-    ))
-
-    filter_parts = []
-    if filters.get('start_date') or filters.get('end_date'):
-        filter_parts.append(f"Date Range: {filters.get('start_date') or '...'} to {filters.get('end_date') or '...'}")
-    if filters.get('status'):
-        filter_parts.append(f"Status: {filters['status']}")
-    if filters.get('priority'):
-        filter_parts.append(f"Priority: {filters['priority']}")
-    if filter_parts:
-        elements.append(Paragraph(_safe_pdf_text("Applied Filters: " + " | ".join(filter_parts)), body_style))
-        elements.append(Spacer(1, 8))
-
-    # Project Overview Table
-    client_info = proj_sum.get('client') or {}
-    overview_rows = [
-        ['Project Title', _safe_pdf_text(proj_sum['title']), 'Status', _safe_pdf_text(proj_sum['status'])],
-        ['Client', _safe_pdf_text(client_info.get('name', 'Client')), 'Budget', _safe_pdf_text(proj_sum['budget'])],
-        ['Start / Posted', _safe_pdf_text(proj_sum['created_at_display']), 'Expected Completion', _safe_pdf_text(proj_sum['expected_completion'] or proj_sum['duration'])],
-        ['Overall Progress', f"{proj_sum['overall_progress']}%", 'Team Members', str(proj_sum['active_team_members_count'])],
-    ]
-    t_overview = Table(overview_rows, colWidths=[105, 170, 115, 140])
-    t_overview.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f1f5f9')),
-        ('BACKGROUND', (2, 0), (2, -1), colors.HexColor('#f1f5f9')),
-        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-        ('FONTNAME', (2, 0), (2, -1), 'Helvetica-Bold'),
-        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-        ('PADDING', (0, 0), (-1, -1), 5),
-    ]))
-    elements.append(t_overview)
-    elements.append(Spacer(1, 10))
-
-    # Summary Metrics Table
-    elements.append(Paragraph("Summary Metrics", h2_style))
-    metrics_rows = [
-        ['Total Sprints', 'Active', 'Completed', 'Total Tasks', 'Done Tasks', 'Pending/In Prog', 'Blocked', 'Overdue'],
-        [
-            str(sprint_sum['total_sprints']),
-            str(sprint_sum['active_sprints']),
-            str(sprint_sum['completed_sprints']),
-            str(task_an['total']),
-            str(task_an['done']),
-            str(task_an['pending']),
-            str(task_an['blocked']),
-            str(task_an['overdue']),
-        ],
-    ]
-    t_metrics = Table(metrics_rows, colWidths=[66, 56, 66, 66, 66, 86, 62, 62])
-    t_metrics.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
-        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-        ('FONTNAME', (0, 1), (-1, 1), 'Helvetica-Bold'),
-        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
-        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-        ('PADDING', (0, 0), (-1, -1), 5),
-    ]))
-    elements.append(t_metrics)
-    elements.append(Spacer(1, 10))
-
-    # Sections by report type
-    if report_type in ('project', 'sprint'):
-        elements.append(Paragraph("Sprint Performance Breakdown", h2_style))
-        sprints_list = report_data.get('sprints', [])
-        if sprints_list:
-            sp_rows = [['Sprint', 'Status', 'Period', 'Total', 'Done', 'Blocked', 'Overdue', 'Completion']]
-            for sp in sprints_list:
-                sp_rows.append([
-                    _safe_pdf_text(sp['name'][:26]),
-                    _safe_pdf_text(sp['status']),
-                    f"{sp['start_date']} to {sp['end_date']}",
-                    str(sp['total_tasks']),
-                    str(sp['completed_tasks']),
-                    str(sp['blocked_tasks']),
-                    str(sp['overdue_tasks']),
-                    f"{sp['completion_percentage']}%",
-                ])
-            t_sp = Table(sp_rows, colWidths=[115, 58, 122, 42, 42, 48, 48, 55])
-            t_sp.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2563eb')),
-                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, -1), 8),
-                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-                ('PADDING', (0, 0), (-1, -1), 4),
-            ]))
-            elements.append(t_sp)
-        else:
-            elements.append(Paragraph("No sprints match the selected filters.", body_style))
-        elements.append(Spacer(1, 10))
-
-    if report_type in ('project', 'freelancer'):
-        elements.append(Paragraph("Freelancer Task Performance (Contracted Team)", h2_style))
-        fl_list = report_data.get('freelancer_performance', [])
-        if fl_list:
-            fl_rows = [['Freelancer', 'Contract', 'Assigned', 'Done', 'In Prog.', 'Blocked', 'Overdue', 'Completion']]
-            for fl in fl_list:
-                fl_rows.append([
-                    _safe_pdf_text(fl['name'][:24]),
-                    _safe_pdf_text(fl['contract_status']),
-                    str(fl['assigned_tasks']),
-                    str(fl['completed_tasks']),
-                    str(fl['in_progress_tasks']),
-                    str(fl['blocked_tasks']),
-                    str(fl['overdue_tasks']),
-                    f"{fl['completion_percentage']}%",
-                ])
-            t_fl = Table(fl_rows, colWidths=[125, 65, 55, 45, 55, 50, 50, 85])
-            t_fl.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4f46e5')),
-                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, -1), 8),
-                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-                ('PADDING', (0, 0), (-1, -1), 4),
-            ]))
-            elements.append(t_fl)
-        else:
-            elements.append(Paragraph("No contracted freelancers or matching task records.", body_style))
-        elements.append(Spacer(1, 10))
-
-    if report_type == 'project':
-        milestones = proj_sum.get('milestones', [])
-        elements.append(Paragraph("Contract Milestones", h2_style))
-        if milestones:
-            ms_rows = [['#', 'Milestone Title', 'Amount', 'Due Date', 'Status']]
-            for m in milestones:
-                ms_rows.append([
-                    str(m['milestone_number']),
-                    _safe_pdf_text(m['title'][:40]),
-                    _safe_pdf_text(m['amount']),
-                    _safe_pdf_text(m['due_date'] or '-'),
-                    _safe_pdf_text(m['status']),
-                ])
-            t_ms = Table(ms_rows, colWidths=[30, 225, 85, 95, 95])
-            t_ms.setStyle(TableStyle([
-                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
-                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                ('FONTSIZE', (0, 0), (-1, -1), 8),
-                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-                ('PADDING', (0, 0), (-1, -1), 4),
-            ]))
-            elements.append(t_ms)
-        else:
-            elements.append(Paragraph("No contract milestones linked to this project.", body_style))
-        elements.append(Spacer(1, 10))
-
-    # Detailed Scrum Tasks Table
-    tasks_list = report_data.get('tasks', [])
-    elements.append(Paragraph("Scrum Tasks Detail", h2_style))
-    if tasks_list:
-        tk_rows = [['Task Title', 'Sprint', 'Assignee', 'Priority', 'Status', 'Due Date']]
-        for t in tasks_list[:40]:
-            tk_rows.append([
-                _safe_pdf_text(t['title'][:32]),
-                _safe_pdf_text(t['sprint_name'][:20]),
-                _safe_pdf_text((t['assigned_freelancer_name'] or 'Unassigned')[:18]),
-                _safe_pdf_text(t['priority']),
-                _safe_pdf_text(t['status'] + (' (Overdue)' if t['is_overdue'] else '')),
-                _safe_pdf_text(t['due_date'] or '-'),
-            ])
-        t_tk = Table(tk_rows, colWidths=[150, 95, 95, 55, 75, 60])
-        t_tk.setStyle(TableStyle([
-            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#334155')),
-            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 7.5),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-            ('PADDING', (0, 0), (-1, -1), 4),
-        ]))
-        elements.append(t_tk)
-    else:
-        elements.append(Paragraph("No Scrum tasks match the selected filters.", body_style))
-
-    doc.build(elements, canvasmaker=NumberedCanvas)
-    pdf_bytes = buffer.getvalue()
-    buffer.close()
-    return pdf_bytes
-
-
-def _authorize_scrum_report_request(request, project_id):
-    """Shared authorization + filter validation helper for Stage 6 report endpoints."""
-    proj = _resolve_project_param(project_id)
-    if not proj:
-        return None, None, None, Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-
-    assignment = get_active_scrum_assignment(request.user, proj)
-    if not assignment:
-        return None, None, None, Response(
-            {"error": "You are not actively assigned as Scrum Master for this project."},
-            status=status.HTTP_403_FORBIDDEN,
-        )
-
-    filters, err_resp = _parse_report_filters(request, proj)
-    if err_resp is not None:
-        return None, None, None, err_resp
-
-    return proj, assignment, filters, None
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_project_report_summary_api(request, project_id):
-    """Scrum Master-only: Full project progress report, sprint summary, task analytics, freelancer summary & trends."""
-    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
-    if err:
-        return err
-    report = _build_scrum_master_project_report(proj, assignment, filters)
-    return Response(report, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_sprint_report_api(request, project_id):
-    """Scrum Master-only: Sprint-level performance report for an actively assigned project."""
-    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
-    if err:
-        return err
-    report = _build_scrum_master_project_report(proj, assignment, filters)
-    return Response({
-        "generated_at": report['generated_at'],
-        "project_id": proj.id,
-        "project_title": proj.title,
-        "filters": report['filters'],
-        "sprint_summary": report['sprint_summary'],
-        "sprints": report['sprints'],
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_task_analytics_api(request, project_id):
-    """Scrum Master-only: Task status, priority, overdue, and sprint-wise completion analytics."""
-    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
-    if err:
-        return err
-    report = _build_scrum_master_project_report(proj, assignment, filters)
-    return Response({
-        "generated_at": report['generated_at'],
-        "project_id": proj.id,
-        "project_title": proj.title,
-        "filters": report['filters'],
-        "task_analytics": report['task_analytics'],
-        "tasks": report['tasks'],
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_freelancer_report_api(request, project_id):
-    """Scrum Master-only: Factual contracted-freelancer task performance summary for an assigned project."""
-    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
-    if err:
-        return err
-    report = _build_scrum_master_project_report(proj, assignment, filters)
-    return Response({
-        "generated_at": report['generated_at'],
-        "project_id": proj.id,
-        "project_title": proj.title,
-        "filters": report['filters'],
-        "freelancer_performance": report['freelancer_performance'],
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_activity_trends_api(request, project_id):
-    """Scrum Master-only: Project activity trends over time derived strictly from DB timestamps."""
-    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
-    if err:
-        return err
-    report = _build_scrum_master_project_report(proj, assignment, filters)
-    return Response({
-        "generated_at": report['generated_at'],
-        "project_id": proj.id,
-        "project_title": proj.title,
-        "filters": report['filters'],
-        "activity_trends": report['activity_trends'],
-    }, status=status.HTTP_200_OK)
-
-
-@api_view(['GET'])
-@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
-@permission_classes([IsAuthenticated, IsScrumMasterRole])
-def scrum_master_report_pdf_api(request, project_id):
-    """Scrum Master-only: Download ReportLab PDF for project, sprint, or freelancer report."""
-    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
-    if err:
-        return err
-
-    report_type = (request.GET.get('report_type') or 'project').strip().lower()
-    if report_type not in ('project', 'sprint', 'freelancer'):
-        return Response(
-            {"error": "Invalid report_type. Must be 'project', 'sprint', or 'freelancer'."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
-
-    report_data = _build_scrum_master_project_report(proj, assignment, filters)
-    pdf_bytes = _generate_stage6_report_pdf(report_data, report_type=report_type, requested_by=request.user)
-
-    safe_slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', proj.title).strip('_') or f"proj_{proj.id}"
-    filename = f"FreeMatch_AI_{report_type}_report_{safe_slug}.pdf"
-    response = HttpResponse(pdf_bytes, content_type='application/pdf')
-    response['Content-Disposition'] = f'attachment; filename="{filename}"'
-    return response
 
 
 # ==============================================================================
@@ -13768,6 +11855,7 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
     Generate a paginated ReportLab PDF for 'project', 'sprint', or 'freelancer' reports
     strictly from authorized `report_data`.
     """
+    from xml.sax.saxutils import escape as _xml_escape
     from reportlab.lib.pagesizes import letter
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -13808,7 +11896,7 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
         'FMTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=18, textColor=colors.HexColor('#0f172a'), spaceAfter=4
     )
     subtitle_style = ParagraphStyle(
-        'FMSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#475569'), spaceAfter=10
+        'FMSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#475569'), spaceAfter=10, leading=13
     )
     h2_style = ParagraphStyle(
         'FMH2', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=12, textColor=colors.HexColor('#1d4ed8'), spaceBefore=12, spaceAfter=6
@@ -13816,6 +11904,21 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
     body_style = ParagraphStyle(
         'FMBody', parent=styles['Normal'], fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#1e293b'), leading=13
     )
+    cell_style = ParagraphStyle(
+        'FMCell', parent=styles['Normal'], fontName='Helvetica', fontSize=8, textColor=colors.HexColor('#1e293b'), leading=10.5
+    )
+    cell_bold_style = ParagraphStyle(
+        'FMCellBold', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, textColor=colors.HexColor('#0f172a'), leading=10.5
+    )
+    cell_small_style = ParagraphStyle(
+        'FMCellSmall', parent=styles['Normal'], fontName='Helvetica', fontSize=7.5, textColor=colors.HexColor('#1e293b'), leading=9.5
+    )
+    header_center_style = ParagraphStyle(
+        'FMHdrC', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, textColor=colors.white, leading=10, alignment=1
+    )
+
+    def _p(val, style=cell_style):
+        return Paragraph(_xml_escape(_safe_pdf_text(val)), style)
 
     proj_sum = report_data['project_summary']
     sprint_sum = report_data['sprint_summary']
@@ -13835,11 +11938,11 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
     )
 
     elements = []
-    elements.append(Paragraph(_safe_pdf_text(f"FreeMatch AI - {report_label}"), title_style))
+    elements.append(Paragraph(_xml_escape(_safe_pdf_text(f"FreeMatch AI - {report_label}")), title_style))
     elements.append(Paragraph(
-        _safe_pdf_text(
+        _xml_escape(_safe_pdf_text(
             f"Project: {proj_sum['title']} ({proj_sum['project_key']})  |  Generated: {report_data['generated_at_display']}  |  Prepared by: {author_name}"
-        ),
+        )),
         subtitle_style,
     ))
 
@@ -13851,26 +11954,27 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
     if filters.get('priority'):
         filter_parts.append(f"Priority: {filters['priority']}")
     if filter_parts:
-        elements.append(Paragraph(_safe_pdf_text("Applied Filters: " + " | ".join(filter_parts)), body_style))
+        elements.append(Paragraph(_xml_escape(_safe_pdf_text("Applied Filters: " + " | ".join(filter_parts))), body_style))
         elements.append(Spacer(1, 8))
 
-    # Project Overview Table
+    # Project Overview Table (Paragraph-wrapped to avoid border touching on long titles)
     client_info = proj_sum.get('client') or {}
     overview_rows = [
-        ['Project Title', _safe_pdf_text(proj_sum['title']), 'Status', _safe_pdf_text(proj_sum['status'])],
-        ['Client', _safe_pdf_text(client_info.get('name', 'Client')), 'Budget', _safe_pdf_text(proj_sum['budget'])],
-        ['Start / Posted', _safe_pdf_text(proj_sum['created_at_display']), 'Expected Completion', _safe_pdf_text(proj_sum['expected_completion'] or proj_sum['duration'])],
-        ['Overall Progress', f"{proj_sum['overall_progress']}%", 'Team Members', str(proj_sum['active_team_members_count'])],
+        [_p('Project Title', cell_bold_style), _p(proj_sum['title']), _p('Status', cell_bold_style), _p(proj_sum['status'])],
+        [_p('Client', cell_bold_style), _p(client_info.get('name', 'Client')), _p('Budget', cell_bold_style), _p(proj_sum['budget'])],
+        [_p('Start / Posted', cell_bold_style), _p(proj_sum['created_at_display']), _p('Expected Completion', cell_bold_style), _p(proj_sum['expected_completion'] or proj_sum['duration'])],
+        [_p('Overall Progress', cell_bold_style), _p(f"{proj_sum['overall_progress']}%"), _p('Team Members', cell_bold_style), _p(str(proj_sum['active_team_members_count']))],
     ]
-    t_overview = Table(overview_rows, colWidths=[105, 170, 115, 140])
+    t_overview = Table(overview_rows, colWidths=[92, 188, 108, 142])
     t_overview.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f1f5f9')),
         ('BACKGROUND', (2, 0), (2, -1), colors.HexColor('#f1f5f9')),
-        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
-        ('FONTNAME', (2, 0), (2, -1), 'Helvetica-Bold'),
-        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-        ('PADDING', (0, 0), (-1, -1), 5),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
     ]))
     elements.append(t_overview)
     elements.append(Spacer(1, 10))
@@ -13878,7 +11982,16 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
     # Summary Metrics Table
     elements.append(Paragraph("Summary Metrics", h2_style))
     metrics_rows = [
-        ['Total Sprints', 'Active', 'Completed', 'Total Tasks', 'Done Tasks', 'Pending/In Prog', 'Blocked', 'Overdue'],
+        [
+            _p('Total Sprints', header_center_style),
+            _p('Active', header_center_style),
+            _p('Completed', header_center_style),
+            _p('Total Tasks', header_center_style),
+            _p('Done Tasks', header_center_style),
+            _p('Pending/In Prog', header_center_style),
+            _p('Blocked', header_center_style),
+            _p('Overdue', header_center_style),
+        ],
         [
             str(sprint_sum['total_sprints']),
             str(sprint_sum['active_sprints']),
@@ -13890,16 +12003,19 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
             str(task_an['overdue']),
         ],
     ]
-    t_metrics = Table(metrics_rows, colWidths=[66, 56, 66, 66, 66, 86, 62, 62])
+    t_metrics = Table(metrics_rows, colWidths=[64, 52, 64, 62, 62, 98, 64, 64])
     t_metrics.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
-        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('FONTNAME', (0, 1), (-1, 1), 'Helvetica-Bold'),
         ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('FONTSIZE', (0, 1), (-1, 1), 8.5),
         ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-        ('PADDING', (0, 0), (-1, -1), 5),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('LEFTPADDING', (0, 0), (-1, -1), 4),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 4),
     ]))
     elements.append(t_metrics)
     elements.append(Spacer(1, 10))
@@ -13912,23 +12028,27 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
             sp_rows = [['Sprint', 'Status', 'Period', 'Total', 'Done', 'Blocked', 'Overdue', 'Completion']]
             for sp in sprints_list:
                 sp_rows.append([
-                    _safe_pdf_text(sp['name'][:26]),
-                    _safe_pdf_text(sp['status']),
-                    f"{sp['start_date']} to {sp['end_date']}",
+                    _p(sp['name']),
+                    _p(sp['status']),
+                    _p(f"{sp['start_date']} to {sp['end_date']}"),
                     str(sp['total_tasks']),
                     str(sp['completed_tasks']),
                     str(sp['blocked_tasks']),
                     str(sp['overdue_tasks']),
                     f"{sp['completion_percentage']}%",
                 ])
-            t_sp = Table(sp_rows, colWidths=[115, 58, 122, 42, 42, 48, 48, 55])
+            t_sp = Table(sp_rows, colWidths=[115, 56, 126, 40, 40, 48, 48, 57], repeatRows=1)
             t_sp.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2563eb')),
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
                 ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
                 ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                 ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-                ('PADDING', (0, 0), (-1, -1), 4),
+                ('TOPPADDING', (0, 0), (-1, -1), 4.5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 4.5),
+                ('LEFTPADDING', (0, 0), (-1, -1), 5),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 5),
             ]))
             elements.append(t_sp)
         else:
@@ -13942,8 +12062,8 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
             fl_rows = [['Freelancer', 'Contract', 'Assigned', 'Done', 'In Prog.', 'Blocked', 'Overdue', 'Completion']]
             for fl in fl_list:
                 fl_rows.append([
-                    _safe_pdf_text(fl['name'][:24]),
-                    _safe_pdf_text(fl['contract_status']),
+                    _p(fl['name']),
+                    _p(fl['contract_status']),
                     str(fl['assigned_tasks']),
                     str(fl['completed_tasks']),
                     str(fl['in_progress_tasks']),
@@ -13951,14 +12071,18 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
                     str(fl['overdue_tasks']),
                     f"{fl['completion_percentage']}%",
                 ])
-            t_fl = Table(fl_rows, colWidths=[125, 65, 55, 45, 55, 50, 50, 85])
+            t_fl = Table(fl_rows, colWidths=[135, 65, 52, 45, 52, 50, 50, 81], repeatRows=1)
             t_fl.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4f46e5')),
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
                 ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
                 ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                 ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-                ('PADDING', (0, 0), (-1, -1), 4),
+                ('TOPPADDING', (0, 0), (-1, -1), 4.5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 4.5),
+                ('LEFTPADDING', (0, 0), (-1, -1), 5),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 5),
             ]))
             elements.append(t_fl)
         else:
@@ -13973,19 +12097,23 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
             for m in milestones:
                 ms_rows.append([
                     str(m['milestone_number']),
-                    _safe_pdf_text(m['title'][:40]),
-                    _safe_pdf_text(m['amount']),
-                    _safe_pdf_text(m['due_date'] or '-'),
-                    _safe_pdf_text(m['status']),
+                    _p(m['title']),
+                    _p(m['amount']),
+                    _p(m['due_date'] or '-'),
+                    _p(m['status']),
                 ])
-            t_ms = Table(ms_rows, colWidths=[30, 225, 85, 95, 95])
+            t_ms = Table(ms_rows, colWidths=[28, 244, 84, 86, 88], repeatRows=1)
             t_ms.setStyle(TableStyle([
                 ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
                 ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
                 ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
                 ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
                 ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-                ('PADDING', (0, 0), (-1, -1), 4),
+                ('TOPPADDING', (0, 0), (-1, -1), 4.5),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 4.5),
+                ('LEFTPADDING', (0, 0), (-1, -1), 5),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 5),
             ]))
             elements.append(t_ms)
         else:
@@ -13999,21 +12127,25 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
         tk_rows = [['Task Title', 'Sprint', 'Assignee', 'Priority', 'Status', 'Due Date']]
         for t in tasks_list[:40]:
             tk_rows.append([
-                _safe_pdf_text(t['title'][:32]),
-                _safe_pdf_text(t['sprint_name'][:20]),
-                _safe_pdf_text((t['assigned_freelancer_name'] or 'Unassigned')[:18]),
-                _safe_pdf_text(t['priority']),
-                _safe_pdf_text(t['status'] + (' (Overdue)' if t['is_overdue'] else '')),
-                _safe_pdf_text(t['due_date'] or '-'),
+                _p(t['title'], cell_small_style),
+                _p(t['sprint_name'], cell_small_style),
+                _p(t['assigned_freelancer_name'] or 'Unassigned', cell_small_style),
+                _p(t['priority'], cell_small_style),
+                _p(t['status'] + (' (Overdue)' if t['is_overdue'] else ''), cell_small_style),
+                _p(t['due_date'] or '-', cell_small_style),
             ])
-        t_tk = Table(tk_rows, colWidths=[150, 95, 95, 55, 75, 60])
+        t_tk = Table(tk_rows, colWidths=[150, 95, 90, 55, 80, 60], repeatRows=1)
         t_tk.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#334155')),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
             ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
-            ('PADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('LEFTPADDING', (0, 0), (-1, -1), 5),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 5),
         ]))
         elements.append(t_tk)
     else:

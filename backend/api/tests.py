@@ -414,6 +414,24 @@ class ScrumMasterStage2Tests(APITestCase):
             2,
         )
 
+    def test_release_with_nullable_assigned_by_and_history(self):
+        ScrumAssignment.objects.create(
+            project=self.approved_proj_1,
+            scrum_master=self.sm1,
+            assigned_by=None,
+        )
+        admin_tok = self._login('admin_stage2', 'Password123!', 'admin')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {admin_tok}')
+        res = self.client.post(
+            f'/api/admin/projects/{self.approved_proj_1.id}/release-scrum-master/',
+            {},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['assignment']['status'], 'Released')
+        self.assertEqual(ScrumAssignment.objects.filter(project=self.approved_proj_1, released_at__isnull=True).count(), 0)
+        self.assertEqual(ScrumAssignment.objects.filter(project=self.approved_proj_1).count(), 1)
+
     def test_duplicate_active_assignment_rejected_api_and_db_constraint(self):
         admin_tok = self._login('admin_stage2', 'Password123!', 'admin')
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {admin_tok}')
@@ -2158,3 +2176,17 @@ class ScrumMasterStage6Tests(APITestCase):
                 self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/').status_code,
                 status.HTTP_403_FORBIDDEN,
             )
+
+    def test_pdf_generation_wraps_long_titles_and_milestones(self):
+        self.proj_a.title = 'Enterprise Multi-Tenant Analytics & Scrum Orchestration Platform (Phase 2 Extended Verification)'
+        self.proj_a.save(update_fields=['title'])
+        ContractMilestone.objects.filter(contract=self.contract_a).update(
+            title='Phase 1: Enterprise Multi-Tenant Analytics & Full Scrum Orchestration Platform Final Deliverables Sign-Off'
+        )
+        sma_tok = self._login('sm_s6_a', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sma_tok}')
+        for rtype in ('project', 'sprint', 'freelancer'):
+            res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/?report_type={rtype}')
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            self.assertEqual(res['Content-Type'], 'application/pdf')
+            self.assertTrue(res.content.startswith(b'%PDF-'))

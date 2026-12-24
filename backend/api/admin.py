@@ -291,7 +291,16 @@ class ProjectDocumentVerificationAdmin(admin.ModelAdmin):
     ordering = ('-submitted_at',)
 
 
-@admin.register(ScrumAssignment)
+def _safe_register(model):
+    """Register a model with Django Admin idempotently to survive StatReloader hot-reloads."""
+    def decorator(admin_cls):
+        if not admin.site.is_registered(model):
+            admin.site.register(model, admin_cls)
+        return admin_cls
+    return decorator
+
+
+@_safe_register(ScrumAssignment)
 class ScrumAssignmentAdmin(admin.ModelAdmin):
     list_display = ('id', 'project', 'scrum_master', 'assigned_by', 'assigned_at', 'released_at', 'is_active')
     list_filter = ('released_at', 'assigned_at')
@@ -299,7 +308,7 @@ class ScrumAssignmentAdmin(admin.ModelAdmin):
     ordering = ('-assigned_at',)
 
 
-@admin.register(Sprint)
+@_safe_register(Sprint)
 class SprintAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'project', 'status', 'start_date', 'end_date', 'created_by', 'created_at')
     list_filter = ('status', 'start_date', 'end_date')
@@ -307,7 +316,7 @@ class SprintAdmin(admin.ModelAdmin):
     ordering = ('-start_date',)
 
 
-@admin.register(ScrumTask)
+@_safe_register(ScrumTask)
 class ScrumTaskAdmin(admin.ModelAdmin):
     list_display = ('id', 'title', 'project', 'sprint', 'assigned_freelancer', 'priority', 'status', 'due_date', 'updated_at')
     list_filter = ('status', 'priority', 'due_date')
@@ -315,7 +324,7 @@ class ScrumTaskAdmin(admin.ModelAdmin):
     ordering = ('-created_at',)
 
 
-@admin.register(ScrumTaskUpdate)
+@_safe_register(ScrumTaskUpdate)
 class ScrumTaskUpdateAdmin(admin.ModelAdmin):
     list_display = ('id', 'task', 'author', 'status_at_update', 'created_at')
     list_filter = ('status_at_update', 'created_at')
@@ -323,7 +332,7 @@ class ScrumTaskUpdateAdmin(admin.ModelAdmin):
     ordering = ('-created_at',)
 
 
-@admin.register(Meeting)
+@_safe_register(Meeting)
 class MeetingAdmin(admin.ModelAdmin):
     list_display = ('id', 'title', 'project', 'meeting_type', 'meeting_date', 'start_time', 'end_time', 'status', 'room_name')
     list_filter = ('meeting_type', 'status', 'meeting_date')
@@ -331,20 +340,20 @@ class MeetingAdmin(admin.ModelAdmin):
     ordering = ('-meeting_date', '-start_time')
 
 
-@admin.register(MeetingAttendance)
+@_safe_register(MeetingAttendance)
 class MeetingAttendanceAdmin(admin.ModelAdmin):
     list_display = ('id', 'meeting', 'participant', 'status', 'joined_at', 'left_at')
     list_filter = ('status',)
     search_fields = ('meeting__title', 'participant__username', 'participant__email')
 
 
-@admin.register(MeetingMinute)
+@_safe_register(MeetingMinute)
 class MeetingMinuteAdmin(admin.ModelAdmin):
     list_display = ('id', 'meeting', 'created_by', 'updated_at')
     search_fields = ('meeting__title', 'summary', 'decisions_made')
 
 
-@admin.register(MeetingActionItem)
+@_safe_register(MeetingActionItem)
 class MeetingActionItemAdmin(admin.ModelAdmin):
     list_display = ('id', 'title', 'meeting', 'project', 'responsible_person', 'deadline', 'status')
     list_filter = ('status', 'deadline')
