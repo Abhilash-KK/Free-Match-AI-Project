@@ -99,5 +99,15 @@ urlpatterns = [
     path('scrum-master/projects/<str:project_id>/activities/', views.scrum_master_project_activities_api, name='scrum_master_project_activities_api'),
     path('scrum-master/projects/<str:project_id>/messages/', views.scrum_master_project_messages_api, name='scrum_master_project_messages_api'),
     path('scrum-master/projects/<str:project_id>/messages/mark-read/', views.scrum_master_mark_messages_read_api, name='scrum_master_mark_messages_read_api'),
+
+    # PHASE 2 - STAGE 4: SPRINT & TASK MANAGEMENT ROUTES
+    path('scrum-master/projects/<str:project_id>/sprints/', views.scrum_master_sprints_api, name='scrum_master_sprints_api'),
+    path('scrum-master/projects/<str:project_id>/sprints/<int:sprint_id>/', views.scrum_master_sprint_detail_api, name='scrum_master_sprint_detail_api'),
+    path('scrum-master/projects/<str:project_id>/tasks/', views.scrum_master_tasks_api, name='scrum_master_tasks_api'),
+    path('scrum-master/projects/<str:project_id>/tasks/<int:task_id>/', views.scrum_master_task_detail_api, name='scrum_master_task_detail_api'),
+    path('scrum-master/projects/<str:project_id>/tasks/<int:task_id>/updates/', views.scrum_master_task_comment_api, name='scrum_master_task_comment_api'),
+    path('freelancer/scrum-tasks/', views.freelancer_scrum_tasks_api, name='freelancer_scrum_tasks_api'),
+    path('freelancer/scrum-tasks/<int:task_id>/', views.freelancer_scrum_task_detail_api, name='freelancer_scrum_task_detail_api'),
+    path('freelancer/scrum-tasks/<int:task_id>/updates/', views.freelancer_scrum_task_comment_api, name='freelancer_scrum_task_comment_api'),
 ]
 

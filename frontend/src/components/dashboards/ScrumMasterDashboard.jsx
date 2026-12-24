@@ -35,6 +35,11 @@ import {
   Building2,
   Star,
   Lock,
+  Layers,
+  Plus,
+  Edit3,
+  AlertTriangle,
+  CheckSquare,
 } from 'lucide-react';
 
 const BACKEND_URL = (
@@ -65,9 +70,58 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
   });
   const [assignedProjects, setAssignedProjects] = useState([]);
   const [recentActivities, setRecentActivities] = useState([]);
+  const [taskAlerts, setTaskAlerts] = useState([]);
   const [projectsError, setProjectsError] = useState('');
   const [projectSearch, setProjectSearch] = useState('');
   const [projectStatusFilter, setProjectStatusFilter] = useState('all');
+
+  // Stage 4: Sprint & ScrumTask State
+  const [projectSprints, setProjectSprints] = useState([]);
+  const [sprintOverview, setSprintOverview] = useState({ total: 0, planned: 0, active: 0, completed: 0, cancelled: 0 });
+  const [sprintStatusFilter, setSprintStatusFilter] = useState('all');
+  const [sprintsLoading, setSprintsLoading] = useState(false);
+  const [sprintsError, setSprintsError] = useState('');
+
+  const [scrumTasks, setScrumTasks] = useState([]);
+  const [taskBoard, setTaskBoard] = useState({ 'To Do': [], 'In Progress': [], 'Under Review': [], 'Blocked': [], 'Done': [] });
+  const [taskOverview, setTaskOverview] = useState({ total: 0, todo: 0, in_progress: 0, under_review: 0, blocked: 0, done: 0, overdue: 0 });
+  const [assignableFreelancers, setAssignableFreelancers] = useState([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [tasksError, setTasksError] = useState('');
+  const [taskSprintFilter, setTaskSprintFilter] = useState('all');
+  const [taskFreelancerFilter, setTaskFreelancerFilter] = useState('all');
+  const [taskPriorityFilter, setTaskPriorityFilter] = useState('all');
+  const [taskStatusFilter, setTaskStatusFilter] = useState('all');
+  const [taskSearchQuery, setTaskSearchQuery] = useState('');
+  const [taskOverdueOnly, setTaskOverdueOnly] = useState(false);
+
+  const [showSprintModal, setShowSprintModal] = useState(false);
+  const [editingSprint, setEditingSprint] = useState(null);
+  const [sprintSaving, setSprintSaving] = useState(false);
+  const [sprintForm, setSprintForm] = useState({
+    name: '',
+    objective: '',
+    start_date: '',
+    end_date: '',
+    status: 'Planned',
+  });
+
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
+  const [taskSaving, setTaskSaving] = useState(false);
+  const [taskCommentInput, setTaskCommentInput] = useState('');
+  const [postingTaskComment, setPostingTaskComment] = useState(false);
+  const [taskForm, setTaskForm] = useState({
+    sprint_id: '',
+    title: '',
+    description: '',
+    assigned_freelancer_id: '',
+    priority: 'Medium',
+    status: 'To Do',
+    start_date: '',
+    due_date: '',
+    blocker_description: '',
+  });
 
   // Active workspace project selector for Team / Activities / Messages tabs
   const [workspaceProjectId, setWorkspaceProjectId] = useState(null);
@@ -156,6 +210,9 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
         }
         if (Array.isArray(data.recent_activities)) {
           setRecentActivities(data.recent_activities);
+        }
+        if (Array.isArray(data.task_alerts)) {
+          setTaskAlerts(data.task_alerts);
         }
       }
 
@@ -274,6 +331,69 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
     }
   }, [userSession?.token]);
 
+  const loadProjectSprintsAndTasks = useCallback(async (projectId) => {
+    if (!projectId || !userSession?.token) {
+      setProjectSprints([]);
+      setScrumTasks([]);
+      return;
+    }
+    setSprintsLoading(true);
+    setTasksLoading(true);
+    setSprintsError('');
+    setTasksError('');
+    try {
+      const params = new URLSearchParams();
+      if (taskSprintFilter !== 'all') params.set('sprint_id', taskSprintFilter);
+      if (taskFreelancerFilter !== 'all') params.set('freelancer_id', taskFreelancerFilter);
+      if (taskPriorityFilter !== 'all') params.set('priority', taskPriorityFilter);
+      if (taskStatusFilter !== 'all') params.set('status', taskStatusFilter);
+      if (taskSearchQuery.trim()) params.set('search', taskSearchQuery.trim());
+      if (taskOverdueOnly) params.set('overdue', 'true');
+
+      const [spRes, tkRes] = await Promise.all([
+        fetch(`${BACKEND_URL}/api/scrum-master/projects/${projectId}/sprints/`, {
+          headers: { Authorization: `Bearer ${userSession.token}` },
+        }),
+        fetch(`${BACKEND_URL}/api/scrum-master/projects/${projectId}/tasks/?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${userSession.token}` },
+        }),
+      ]);
+      const spData = await spRes.json().catch(() => ({}));
+      if (!spRes.ok) {
+        setSprintsError(spData.error || spData.detail || 'Unable to load sprints.');
+        setProjectSprints([]);
+      } else {
+        setProjectSprints(Array.isArray(spData.sprints) ? spData.sprints : []);
+        if (spData.sprint_overview) setSprintOverview(spData.sprint_overview);
+      }
+
+      const tkData = await tkRes.json().catch(() => ({}));
+      if (!tkRes.ok) {
+        setTasksError(tkData.error || tkData.detail || 'Unable to load tasks.');
+        setScrumTasks([]);
+      } else {
+        setScrumTasks(Array.isArray(tkData.tasks) ? tkData.tasks : []);
+        if (tkData.board) setTaskBoard(tkData.board);
+        if (tkData.task_overview) setTaskOverview(tkData.task_overview);
+        setAssignableFreelancers(Array.isArray(tkData.assignable_freelancers) ? tkData.assignable_freelancers : []);
+      }
+    } catch (err) {
+      setSprintsError('Network error loading sprints and tasks.');
+      setTasksError('Network error loading sprints and tasks.');
+    } finally {
+      setSprintsLoading(false);
+      setTasksLoading(false);
+    }
+  }, [
+    userSession?.token,
+    taskSprintFilter,
+    taskFreelancerFilter,
+    taskPriorityFilter,
+    taskStatusFilter,
+    taskSearchQuery,
+    taskOverdueOnly,
+  ]);
+
   useEffect(() => {
     if (!workspaceProjectId || !userSession?.token) return;
     if (activeTab === 'team') {
@@ -282,8 +402,208 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
       loadProjectActivities(workspaceProjectId);
     } else if (activeTab === 'messages') {
       loadProjectMessages(workspaceProjectId, selectedRecipientId);
+    } else if (activeTab === 'sprints_tasks') {
+      loadProjectSprintsAndTasks(workspaceProjectId);
     }
-  }, [activeTab, workspaceProjectId, selectedRecipientId, userSession?.token, loadProjectTeam, loadProjectActivities, loadProjectMessages]);
+  }, [
+    activeTab,
+    workspaceProjectId,
+    selectedRecipientId,
+    userSession?.token,
+    loadProjectTeam,
+    loadProjectActivities,
+    loadProjectMessages,
+    loadProjectSprintsAndTasks,
+  ]);
+
+  const openCreateSprintModal = () => {
+    setEditingSprint(null);
+    setSprintForm({
+      name: '',
+      objective: '',
+      start_date: '',
+      end_date: '',
+      status: 'Planned',
+    });
+    setShowSprintModal(true);
+  };
+
+  const openEditSprintModal = (sp) => {
+    setEditingSprint(sp);
+    setSprintForm({
+      name: sp.name || '',
+      objective: sp.objective || '',
+      start_date: sp.start_date || '',
+      end_date: sp.end_date || '',
+      status: sp.status || 'Planned',
+    });
+    setShowSprintModal(true);
+  };
+
+  const handleSaveSprint = async (e) => {
+    e.preventDefault();
+    if (!workspaceProjectId || !userSession?.token) return;
+    setSprintSaving(true);
+    try {
+      const url = editingSprint
+        ? `${BACKEND_URL}/api/scrum-master/projects/${workspaceProjectId}/sprints/${editingSprint.id}/`
+        : `${BACKEND_URL}/api/scrum-master/projects/${workspaceProjectId}/sprints/`;
+      const method = editingSprint ? 'PATCH' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${userSession.token}`,
+        },
+        body: JSON.stringify(sprintForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setToast({ message: data.error || data.detail || 'Failed to save sprint.', type: 'error' });
+      } else {
+        setToast({ message: data.message || 'Sprint saved successfully.', type: 'success' });
+        setShowSprintModal(false);
+        setEditingSprint(null);
+        loadProjectSprintsAndTasks(workspaceProjectId);
+        loadDashboardData();
+      }
+    } catch (err) {
+      setToast({ message: 'Network error while saving sprint.', type: 'error' });
+    } finally {
+      setSprintSaving(false);
+    }
+  };
+
+  const openCreateTaskModal = (presetSprintId = '') => {
+    setEditingTask(null);
+    setTaskCommentInput('');
+    const defaultSprintId = presetSprintId || (projectSprints[0]?.id ? String(projectSprints[0].id) : '');
+    setTaskForm({
+      sprint_id: defaultSprintId,
+      title: '',
+      description: '',
+      assigned_freelancer_id: '',
+      priority: 'Medium',
+      status: 'To Do',
+      start_date: '',
+      due_date: '',
+      blocker_description: '',
+    });
+    setShowTaskModal(true);
+  };
+
+  const openEditTaskModal = (t) => {
+    setEditingTask(t);
+    setTaskCommentInput('');
+    setTaskForm({
+      sprint_id: t.sprint_id ? String(t.sprint_id) : '',
+      title: t.title || '',
+      description: t.description || '',
+      assigned_freelancer_id: t.assigned_freelancer_id ? String(t.assigned_freelancer_id) : '',
+      priority: t.priority || 'Medium',
+      status: t.status || 'To Do',
+      start_date: t.start_date || '',
+      due_date: t.due_date || '',
+      blocker_description: t.blocker_description || '',
+    });
+    setShowTaskModal(true);
+  };
+
+  const handleSaveTask = async (e) => {
+    e.preventDefault();
+    if (!workspaceProjectId || !userSession?.token) return;
+    setTaskSaving(true);
+    try {
+      const payload = {
+        ...taskForm,
+        assigned_freelancer_id: taskForm.assigned_freelancer_id || null,
+        start_date: taskForm.start_date || null,
+        due_date: taskForm.due_date || null,
+      };
+      const url = editingTask
+        ? `${BACKEND_URL}/api/scrum-master/projects/${workspaceProjectId}/tasks/${editingTask.id}/`
+        : `${BACKEND_URL}/api/scrum-master/projects/${workspaceProjectId}/tasks/`;
+      const method = editingTask ? 'PATCH' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${userSession.token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setToast({ message: data.error || data.detail || 'Failed to save task.', type: 'error' });
+      } else {
+        setToast({ message: data.message || 'Task saved successfully.', type: 'success' });
+        setShowTaskModal(false);
+        setEditingTask(null);
+        loadProjectSprintsAndTasks(workspaceProjectId);
+        loadDashboardData();
+      }
+    } catch (err) {
+      setToast({ message: 'Network error while saving task.', type: 'error' });
+    } finally {
+      setTaskSaving(false);
+    }
+  };
+
+  const handleQuickTaskStatusChange = async (taskId, newStatus) => {
+    if (!workspaceProjectId || !userSession?.token) return;
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/scrum-master/projects/${workspaceProjectId}/tasks/${taskId}/`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${userSession.token}`,
+        },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setToast({ message: data.error || 'Failed to update task status.', type: 'error' });
+      } else {
+        setToast({ message: `Moved task to '${newStatus}'.`, type: 'info' });
+        loadProjectSprintsAndTasks(workspaceProjectId);
+        loadDashboardData();
+      }
+    } catch (err) {
+      setToast({ message: 'Network error updating task status.', type: 'error' });
+    }
+  };
+
+  const handleAddTaskComment = async (e) => {
+    e.preventDefault();
+    const text = taskCommentInput.trim();
+    if (!text || !editingTask || !workspaceProjectId || !userSession?.token) return;
+    setPostingTaskComment(true);
+    try {
+      const res = await fetch(
+        `${BACKEND_URL}/api/scrum-master/projects/${workspaceProjectId}/tasks/${editingTask.id}/updates/`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${userSession.token}`,
+          },
+          body: JSON.stringify({ comment: text }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.task) {
+        setEditingTask(data.task);
+        setTaskCommentInput('');
+        loadProjectSprintsAndTasks(workspaceProjectId);
+      } else {
+        setToast({ message: data.error || 'Unable to post update.', type: 'error' });
+      }
+    } catch (err) {
+      setToast({ message: 'Network error posting comment.', type: 'error' });
+    } finally {
+      setPostingTaskComment(false);
+    }
+  };
 
   const handleSelectChatRecipient = async (recip) => {
     if (!recip || !workspaceProjectId || !userSession?.token) return;
@@ -394,9 +714,12 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
     ? notifications.filter((n) => !n.is_read).length
     : (metrics.unread_notifications_count || 0);
 
+  const alertBadgeCount = (metrics.blocked_tasks_count || 0) + (metrics.overdue_tasks_count || 0);
+
   const navItems = [
     { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
     { id: 'projects', label: 'Assigned Projects', icon: FolderKanban, badge: metrics.assigned_projects_count || null },
+    { id: 'sprints_tasks', label: 'Sprints & Tasks', icon: Layers, badge: alertBadgeCount || null },
     { id: 'team', label: 'Team Members', icon: Users, badge: metrics.total_team_members_count || null },
     { id: 'activities', label: 'Project Activity', icon: Activity },
     { id: 'messages', label: 'Project Chat', icon: MessageSquare, badge: metrics.unread_messages_count || null },
@@ -672,6 +995,58 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
               </div>
             </div>
 
+            {/* Stage 4: Blocker & Overdue Task Alerts */}
+            {taskAlerts.length > 0 && (
+              <div className="bg-rose-50/80 border border-rose-200 rounded-3xl p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center space-x-2">
+                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
+                    <div>
+                      <h3 className="text-sm font-extrabold text-rose-900">
+                        Sprint Blocker &amp; Overdue Alerts ({taskAlerts.length})
+                      </h3>
+                      <p className="text-xs text-rose-700 font-medium">
+                        {metrics.blocked_tasks_count ?? 0} blocked • {metrics.overdue_tasks_count ?? 0} overdue across your assigned projects
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setActiveTab('sprints_tasks')}
+                    className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-extrabold cursor-pointer self-start sm:self-auto"
+                  >
+                    Open Sprint Board
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {taskAlerts.slice(0, 4).map((al) => (
+                    <div key={al.id} className="bg-white p-3.5 rounded-2xl border border-rose-200/80 flex items-start justify-between gap-2 text-xs">
+                      <div className="space-y-0.5">
+                        <p className="font-extrabold text-slate-900">{al.title}</p>
+                        <p className="text-[11px] text-slate-500 font-semibold">
+                          {al.project_title} • {al.sprint_name} • {al.assigned_freelancer_name}
+                        </p>
+                        {al.blocker_description && (
+                          <p className="text-[11px] text-rose-700 font-semibold">Blocker: {al.blocker_description}</p>
+                        )}
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        {al.status === 'Blocked' && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">
+                            Blocked
+                          </span>
+                        )}
+                        {al.is_overdue && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">
+                            Overdue
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Assigned Projects Preview */}
             <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
@@ -944,6 +1319,13 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
                             <h3 className="text-base font-extrabold text-slate-900">{proj.title}</h3>
                           </div>
                           <div className="flex flex-wrap items-center gap-2 shrink-0 self-start">
+                            <button
+                              onClick={() => handleJumpToWorkspaceTab(proj, 'sprints_tasks')}
+                              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 cursor-pointer"
+                            >
+                              <Layers className="w-3.5 h-3.5" />
+                              <span>Sprints &amp; Board</span>
+                            </button>
                             <button
                               onClick={() => handleJumpToWorkspaceTab(proj, 'team')}
                               className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 cursor-pointer"
@@ -1571,6 +1953,401 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
           </div>
         )}
 
+        {/* SPRINTS & TASK BOARD TAB (PHASE 2 - STAGE 4) */}
+        {activeTab === 'sprints_tasks' && (
+          <div className="p-4 sm:p-8 space-y-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <h2 className="editorial-page-title text-slate-900">Sprints &amp; Task Board</h2>
+                <p className="text-xs text-slate-500 font-medium mt-1">
+                  Plan sprints, coordinate contracted freelancer tasks, track Kanban progress, and monitor blockers. Task completion never triggers payment releases.
+                </p>
+              </div>
+              {assignedProjects.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={workspaceProjectId || ''}
+                    onChange={(e) => {
+                      setWorkspaceProjectId(Number(e.target.value));
+                      setTaskSprintFilter('all');
+                      setTaskFreelancerFilter('all');
+                    }}
+                    className="px-3.5 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white text-slate-800 focus:outline-none focus:border-blue-500"
+                  >
+                    {assignedProjects.map((p) => (
+                      <option key={p.id} value={p.id}>{p.title}</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => loadProjectSprintsAndTasks(workspaceProjectId)}
+                    className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                    title="Refresh Board"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${sprintsLoading || tasksLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <button
+                    onClick={openCreateSprintModal}
+                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-extrabold inline-flex items-center space-x-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Create Sprint</span>
+                  </button>
+                  <button
+                    onClick={() => openCreateTaskModal()}
+                    disabled={projectSprints.length === 0}
+                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold inline-flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckSquare className="w-3.5 h-3.5" />
+                    <span>Create Task</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {assignedProjects.length === 0 ? (
+              <div className="bg-white p-10 rounded-3xl border border-slate-200 text-center space-y-2">
+                <Layers className="w-10 h-10 text-slate-400 mx-auto" />
+                <p className="text-sm font-extrabold text-slate-800">No assigned projects</p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  Sprint planning and task boards become active once an Administrator assigns an approved project to your account.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Sprint Overview & Task Overview KPIs */}
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+                  <div className="xl:col-span-5 bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-3">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Sprint Overview</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                      <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                        <p className="text-xl font-black text-slate-900">{sprintOverview.total}</p>
+                        <p className="text-[11px] font-bold text-slate-500">Total</p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-amber-50/60 border border-amber-200/70">
+                        <p className="text-xl font-black text-amber-700">{sprintOverview.planned}</p>
+                        <p className="text-[11px] font-bold text-amber-700">Planned</p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-blue-50/60 border border-blue-200/70">
+                        <p className="text-xl font-black text-blue-700">{sprintOverview.active}</p>
+                        <p className="text-[11px] font-bold text-blue-700">Active</p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200/70">
+                        <p className="text-xl font-black text-emerald-700">{sprintOverview.completed}</p>
+                        <p className="text-[11px] font-bold text-emerald-700">Completed</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="xl:col-span-7 bg-white p-5 rounded-3xl border border-slate-200 shadow-xs space-y-3">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Task Overview</p>
+                    <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 text-center">
+                      {[
+                        { label: 'Total', val: taskOverview.total, cls: 'bg-slate-50 text-slate-900 border-slate-200/70' },
+                        { label: 'To Do', val: taskOverview.todo, cls: 'bg-slate-50 text-slate-700 border-slate-200/70' },
+                        { label: 'In Prog.', val: taskOverview.in_progress, cls: 'bg-blue-50/60 text-blue-700 border-blue-200/70' },
+                        { label: 'Review', val: taskOverview.under_review, cls: 'bg-indigo-50/60 text-indigo-700 border-indigo-200/70' },
+                        { label: 'Blocked', val: taskOverview.blocked, cls: 'bg-rose-50/60 text-rose-700 border-rose-200/70' },
+                        { label: 'Done', val: taskOverview.done, cls: 'bg-emerald-50/60 text-emerald-700 border-emerald-200/70' },
+                        { label: 'Overdue', val: taskOverview.overdue, cls: 'bg-amber-50/80 text-amber-800 border-amber-200/70' },
+                      ].map((item) => (
+                        <div key={item.label} className={`p-2.5 rounded-2xl border ${item.cls}`}>
+                          <p className="text-lg font-black">{item.val}</p>
+                          <p className="text-[10px] font-bold uppercase">{item.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Sprints Section */}
+                <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-slate-900">Project Sprints</h3>
+                      <p className="text-xs text-slate-500">Click any sprint to filter the Kanban board below or edit its timeline and status.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['all', 'Planned', 'Active', 'Completed', 'Cancelled'].map((st) => (
+                        <button
+                          key={st}
+                          onClick={() => setSprintStatusFilter(st)}
+                          className={`px-3 py-1 rounded-xl text-xs font-extrabold cursor-pointer ${
+                            sprintStatusFilter === st ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
+                        >
+                          {st === 'all' ? 'All' : st}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {sprintsError ? (
+                    <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                      {sprintsError}
+                    </div>
+                  ) : sprintsLoading && projectSprints.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-6 text-center">Loading sprints...</p>
+                  ) : (() => {
+                    const visibleSprints = projectSprints.filter((s) =>
+                      sprintStatusFilter === 'all' ? true : s.status === sprintStatusFilter
+                    );
+                    if (visibleSprints.length === 0) {
+                      return (
+                        <div className="p-8 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-2">
+                          <p className="text-xs font-extrabold text-slate-700">No sprints found</p>
+                          <p className="text-xs text-slate-500">Click &ldquo;Create Sprint&rdquo; to schedule your first sprint for this project.</p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {visibleSprints.map((sp) => (
+                          <div
+                            key={sp.id}
+                            className={`p-4 rounded-2xl border transition-all space-y-3 ${
+                              String(taskSprintFilter) === String(sp.id)
+                                ? 'border-blue-500 bg-blue-50/30'
+                                : 'border-slate-200 bg-slate-50/40'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                    sp.status === 'Active'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : sp.status === 'Planned'
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : sp.status === 'Completed'
+                                      ? 'bg-blue-50 text-blue-700'
+                                      : 'bg-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  {sp.status}
+                                </span>
+                                <h4 className="text-sm font-extrabold text-slate-900 mt-1">{sp.name}</h4>
+                              </div>
+                              <button
+                                onClick={() => openEditSprintModal(sp)}
+                                className="p-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer"
+                                title="Edit Sprint"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            {sp.objective && <p className="text-xs text-slate-600 line-clamp-2">{sp.objective}</p>}
+                            <p className="text-[11px] font-semibold text-slate-500">
+                              {sp.start_date} &rarr; {sp.end_date}
+                            </p>
+                            <div className="space-y-1">
+                              <div className="flex justify-between text-[11px] font-bold">
+                                <span className="text-slate-500">
+                                  Completion ({sp.task_counts?.done ?? 0}/{sp.task_counts?.total ?? 0} tasks)
+                                </span>
+                                <span className="text-slate-900">{sp.completion_percentage ?? 0}%</span>
+                              </div>
+                              <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-indigo-600 rounded-full transition-all"
+                                  style={{ width: `${sp.completion_percentage ?? 0}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div className="flex justify-between items-center pt-1">
+                              <button
+                                onClick={() =>
+                                  setTaskSprintFilter((prev) => (String(prev) === String(sp.id) ? 'all' : String(sp.id)))
+                                }
+                                className="text-[11px] font-extrabold text-blue-600 hover:underline cursor-pointer"
+                              >
+                                {String(taskSprintFilter) === String(sp.id) ? 'Show All Sprints' : 'Filter Board'}
+                              </button>
+                              <button
+                                onClick={() => openCreateTaskModal(String(sp.id))}
+                                className="text-[11px] font-extrabold text-indigo-600 hover:underline cursor-pointer"
+                              >
+                                + Add Task
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Task Search & Filters */}
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center gap-3">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={taskSearchQuery}
+                      onChange={(e) => setTaskSearchQuery(e.target.value)}
+                      placeholder="Search tasks by title or description..."
+                      className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <select
+                    value={taskSprintFilter}
+                    onChange={(e) => setTaskSprintFilter(e.target.value)}
+                    className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white"
+                  >
+                    <option value="all">All Sprints</option>
+                    {projectSprints.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={taskFreelancerFilter}
+                    onChange={(e) => setTaskFreelancerFilter(e.target.value)}
+                    className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white"
+                  >
+                    <option value="all">All Freelancers</option>
+                    <option value="unassigned">Unassigned</option>
+                    {assignableFreelancers.filter((f) => f.id).map((f) => (
+                      <option key={f.id} value={f.id}>{f.name}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={taskPriorityFilter}
+                    onChange={(e) => setTaskPriorityFilter(e.target.value)}
+                    className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white"
+                  >
+                    <option value="all">All Priorities</option>
+                    <option value="Low">Low</option>
+                    <option value="Medium">Medium</option>
+                    <option value="High">High</option>
+                    <option value="Critical">Critical</option>
+                  </select>
+                  <select
+                    value={taskStatusFilter}
+                    onChange={(e) => setTaskStatusFilter(e.target.value)}
+                    className="px-3 py-2 border border-slate-200 rounded-xl text-xs font-bold bg-white"
+                  >
+                    <option value="all">All Statuses</option>
+                    <option value="To Do">To Do</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Under Review">Under Review</option>
+                    <option value="Blocked">Blocked</option>
+                    <option value="Done">Done</option>
+                  </select>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={taskOverdueOnly}
+                      onChange={(e) => setTaskOverdueOnly(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    <span>Overdue Only</span>
+                  </label>
+                </div>
+
+                {/* Kanban-Style Task Board */}
+                {tasksError ? (
+                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                    {tasksError}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+                    {['To Do', 'In Progress', 'Under Review', 'Blocked', 'Done'].map((col) => {
+                      const colTasks = Array.isArray(taskBoard[col]) ? taskBoard[col] : [];
+                      return (
+                        <div key={col} className="bg-white rounded-3xl border border-slate-200 p-4 flex flex-col space-y-3 min-h-[300px]">
+                          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                            <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">{col}</h4>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
+                                col === 'Blocked'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : col === 'Done'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {colTasks.length}
+                            </span>
+                          </div>
+
+                          {tasksLoading && scrumTasks.length === 0 ? (
+                            <p className="text-xs text-slate-400 text-center py-6">Loading...</p>
+                          ) : colTasks.length === 0 ? (
+                            <p className="text-[11px] text-slate-400 text-center py-6 font-medium">No tasks in {col}</p>
+                          ) : (
+                            <div className="space-y-3">
+                              {colTasks.map((t) => (
+                                <div
+                                  key={t.id}
+                                  className={`p-3.5 rounded-2xl border space-y-2.5 bg-slate-50/50 ${
+                                    t.status === 'Blocked' || t.is_overdue ? 'border-rose-300' : 'border-slate-200'
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                        t.priority === 'Critical'
+                                          ? 'bg-rose-600 text-white'
+                                          : t.priority === 'High'
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : t.priority === 'Medium'
+                                          ? 'bg-blue-50 text-blue-700'
+                                          : 'bg-slate-200 text-slate-700'
+                                      }`}
+                                    >
+                                      {t.priority}
+                                    </span>
+                                    {t.is_overdue && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">
+                                        Overdue
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  <p className="text-xs font-extrabold text-slate-900 leading-snug">{t.title}</p>
+                                  <p className="text-[11px] text-indigo-600 font-bold">{t.sprint_name}</p>
+
+                                  {t.status === 'Blocked' && t.blocker_description && (
+                                    <p className="text-[11px] text-rose-700 bg-rose-50 p-2 rounded-xl border border-rose-200">
+                                      Blocker: {t.blocker_description}
+                                    </p>
+                                  )}
+
+                                  <div className="text-[11px] text-slate-500 font-semibold space-y-0.5">
+                                    <p>Assignee: {t.assigned_freelancer_name}</p>
+                                    {t.due_date && <p>Due: {t.due_date}</p>}
+                                  </div>
+
+                                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70">
+                                    <select
+                                      value={t.status}
+                                      onChange={(e) => handleQuickTaskStatusChange(t.id, e.target.value)}
+                                      className="text-[11px] font-bold bg-white border border-slate-200 rounded-lg px-2 py-1"
+                                    >
+                                      {['To Do', 'In Progress', 'Under Review', 'Blocked', 'Done'].map((st) => (
+                                        <option key={st} value={st}>{st}</option>
+                                      ))}
+                                    </select>
+                                    <button
+                                      onClick={() => openEditTaskModal(t)}
+                                      className="text-[11px] font-extrabold text-blue-600 hover:underline cursor-pointer"
+                                    >
+                                      Edit
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {/* NOTIFICATIONS TAB */}
         {activeTab === 'notifications' && (
           <div className="p-4 sm:p-8">
@@ -1813,6 +2590,285 @@ const ScrumMasterDashboard = ({ userSession, onSignOut }) => {
                   Close
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: CREATE / EDIT SPRINT */}
+        {showSprintModal && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="p-6 sm:p-7 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto border bg-white border-slate-200 text-slate-900 shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="editorial-modal-title">{editingSprint ? 'Edit Sprint' : 'Create Sprint'}</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowSprintModal(false)}
+                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSaveSprint} className="space-y-3.5 text-xs">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Sprint Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={sprintForm.name}
+                    onChange={(e) => setSprintForm((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="e.g. Sprint 1 – Core APIs"
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Sprint Objective</label>
+                  <textarea
+                    rows={3}
+                    value={sprintForm.objective}
+                    onChange={(e) => setSprintForm((p) => ({ ...p, objective: e.target.value }))}
+                    placeholder="Describe sprint goals and deliverables..."
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Start Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={sprintForm.start_date}
+                      onChange={(e) => setSprintForm((p) => ({ ...p, start_date: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">End Date *</label>
+                    <input
+                      type="date"
+                      required
+                      value={sprintForm.end_date}
+                      onChange={(e) => setSprintForm((p) => ({ ...p, end_date: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Sprint Status</label>
+                  <select
+                    value={sprintForm.status}
+                    onChange={(e) => setSprintForm((p) => ({ ...p, status: e.target.value }))}
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white"
+                  >
+                    <option value="Planned">Planned</option>
+                    <option value="Active">Active</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSprintModal(false)}
+                    className="px-4 py-2 font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={sprintSaving}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {sprintSaving ? 'Saving...' : editingSprint ? 'Update Sprint' : 'Create Sprint'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL: CREATE / EDIT TASK */}
+        {showTaskModal && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="p-6 sm:p-7 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border bg-white border-slate-200 text-slate-900 shadow-2xl space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="editorial-modal-title">{editingTask ? 'Edit Sprint Task' : 'Create Sprint Task'}</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowTaskModal(false)}
+                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSaveTask} className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Sprint *</label>
+                    <select
+                      required
+                      value={taskForm.sprint_id}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, sprint_id: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white"
+                    >
+                      <option value="">Select sprint...</option>
+                      {projectSprints.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name} ({s.status})</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Assign Freelancer (Contracted Only)</label>
+                    <select
+                      value={taskForm.assigned_freelancer_id}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, assigned_freelancer_id: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white"
+                    >
+                      <option value="">Unassigned</option>
+                      {assignableFreelancers.filter((f) => f.id).map((f) => (
+                        <option key={f.id} value={f.id}>{f.name} ({f.contract_status})</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Task Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={taskForm.title}
+                    onChange={(e) => setTaskForm((p) => ({ ...p, title: e.target.value }))}
+                    placeholder="e.g. Implement JWT token refresh"
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Description</label>
+                  <textarea
+                    rows={3}
+                    value={taskForm.description}
+                    onChange={(e) => setTaskForm((p) => ({ ...p, description: e.target.value }))}
+                    placeholder="Detailed acceptance criteria and notes..."
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Priority</label>
+                    <select
+                      value={taskForm.priority}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, priority: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white"
+                    >
+                      <option value="Low">Low</option>
+                      <option value="Medium">Medium</option>
+                      <option value="High">High</option>
+                      <option value="Critical">Critical</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Status</label>
+                    <select
+                      value={taskForm.status}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, status: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white"
+                    >
+                      <option value="To Do">To Do</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Under Review">Under Review</option>
+                      <option value="Blocked">Blocked</option>
+                      <option value="Done">Done</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Start Date</label>
+                    <input
+                      type="date"
+                      value={taskForm.start_date}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, start_date: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Due Date</label>
+                    <input
+                      type="date"
+                      value={taskForm.due_date}
+                      onChange={(e) => setTaskForm((p) => ({ ...p, due_date: e.target.value }))}
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Blocker Description (if Blocked)</label>
+                  <textarea
+                    rows={2}
+                    value={taskForm.blocker_description}
+                    onChange={(e) => setTaskForm((p) => ({ ...p, blocker_description: e.target.value }))}
+                    placeholder="Record blocker details or dependency..."
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowTaskModal(false)}
+                    className="px-4 py-2 font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={taskSaving}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {taskSaving ? 'Saving...' : editingTask ? 'Update Task' : 'Create Task'}
+                  </button>
+                </div>
+              </form>
+
+              {editingTask && (
+                <div className="border-t border-slate-200 pt-4 space-y-3 text-xs">
+                  <p className="font-extrabold text-slate-700 uppercase text-[11px]">
+                    Progress Updates ({editingTask.updates?.length || 0})
+                  </p>
+                  <div className="space-y-2 max-h-36 overflow-y-auto">
+                    {(editingTask.updates || []).length === 0 ? (
+                      <p className="text-slate-400">No comments posted yet.</p>
+                    ) : (
+                      editingTask.updates.map((u) => (
+                        <div key={u.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                          <div className="flex justify-between text-[11px] font-bold text-slate-500">
+                            <span>{u.author_name} ({u.author_role})</span>
+                            <span>{u.created_at_display}</span>
+                          </div>
+                          <p className="text-slate-800 mt-1">{u.comment}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <form onSubmit={handleAddTaskComment} className="flex gap-2">
+                    <input
+                      type="text"
+                      value={taskCommentInput}
+                      onChange={(e) => setTaskCommentInput(e.target.value)}
+                      placeholder="Add coordination update..."
+                      className="flex-1 p-2.5 border border-slate-200 rounded-xl font-semibold"
+                    />
+                    <button
+                      type="submit"
+                      disabled={postingTaskComment || !taskCommentInput.trim()}
+                      className="px-3.5 py-2 bg-slate-900 text-white rounded-xl font-extrabold cursor-pointer disabled:opacity-60"
+                    >
+                      Post
+                    </button>
+                  </form>
+                </div>
+              )}
             </div>
           </div>
         )}

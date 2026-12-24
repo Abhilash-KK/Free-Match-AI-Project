@@ -24,6 +24,9 @@ from .models import (
     FreelancerIdentityVerification,
     ProjectDocumentVerification,
     ScrumAssignment,
+    Sprint,
+    ScrumTask,
+    ScrumTaskUpdate,
 )
 
 # Custom Admin Site Branding
@@ -290,3 +293,27 @@ class ScrumAssignmentAdmin(admin.ModelAdmin):
     list_filter = ('released_at', 'assigned_at')
     search_fields = ('project__title', 'scrum_master__username', 'scrum_master__email', 'assigned_by__username')
     ordering = ('-assigned_at',)
+
+
+@admin.register(Sprint)
+class SprintAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'project', 'status', 'start_date', 'end_date', 'created_by', 'created_at')
+    list_filter = ('status', 'start_date', 'end_date')
+    search_fields = ('name', 'objective', 'project__title')
+    ordering = ('-start_date',)
+
+
+@admin.register(ScrumTask)
+class ScrumTaskAdmin(admin.ModelAdmin):
+    list_display = ('id', 'title', 'project', 'sprint', 'assigned_freelancer', 'priority', 'status', 'due_date', 'updated_at')
+    list_filter = ('status', 'priority', 'due_date')
+    search_fields = ('title', 'description', 'blocker_description', 'project__title', 'sprint__name')
+    ordering = ('-created_at',)
+
+
+@admin.register(ScrumTaskUpdate)
+class ScrumTaskUpdateAdmin(admin.ModelAdmin):
+    list_display = ('id', 'task', 'author', 'status_at_update', 'created_at')
+    list_filter = ('status_at_update', 'created_at')
+    search_fields = ('task__title', 'author__username', 'comment')
+    ordering = ('-created_at',)

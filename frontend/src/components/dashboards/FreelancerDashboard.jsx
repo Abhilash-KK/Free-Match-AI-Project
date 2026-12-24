@@ -71,6 +71,14 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
   const [freelancerDbContracts, setFreelancerDbContracts] = useState([]);
   const [freelancerFinancials, setFreelancerFinancials] = useState(null);
   const [freelancerDbTasks, setFreelancerDbTasks] = useState([]);
+  const [freelancerScrumTasks, setFreelancerScrumTasks] = useState([]);
+  const [flScrumTasksLoading, setFlScrumTasksLoading] = useState(false);
+  const [flScrumTasksError, setFlScrumTasksError] = useState('');
+  const [selectedFlScrumTask, setSelectedFlScrumTask] = useState(null);
+  const [flScrumStatusUpdate, setFlScrumStatusUpdate] = useState('To Do');
+  const [flScrumBlockerNote, setFlScrumBlockerNote] = useState('');
+  const [flScrumComment, setFlScrumComment] = useState('');
+  const [flScrumSaving, setFlScrumSaving] = useState(false);
   const [freelancerDbReviews, setFreelancerDbReviews] = useState([]);
   const [messagesCount, setMessagesCount] = useState(0);
 
@@ -465,6 +473,69 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
       .catch(() => {});
   }, [currentFlId]);
 
+  const loadFreelancerScrumTasks = React.useCallback(async () => {
+    if (!userSession?.token) {
+      setFreelancerScrumTasks([]);
+      return;
+    }
+    setFlScrumTasksLoading(true);
+    setFlScrumTasksError('');
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/freelancer/scrum-tasks/`, {
+        headers: { Authorization: `Bearer ${userSession.token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setFlScrumTasksError(data.error || data.detail || 'Unable to load Scrum Sprint tasks.');
+      } else {
+        setFreelancerScrumTasks(Array.isArray(data.tasks) ? data.tasks : []);
+      }
+    } catch (err) {
+      setFlScrumTasksError('Network error while loading Scrum Sprint tasks.');
+    } finally {
+      setFlScrumTasksLoading(false);
+    }
+  }, [userSession?.token]);
+
+  const handleOpenFlScrumTask = (t) => {
+    setSelectedFlScrumTask(t);
+    setFlScrumStatusUpdate(t.status || 'To Do');
+    setFlScrumBlockerNote(t.blocker_description || '');
+    setFlScrumComment('');
+  };
+
+  const handleUpdateFlScrumTask = async (e) => {
+    e.preventDefault();
+    if (!selectedFlScrumTask || !userSession?.token) return;
+    setFlScrumSaving(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/freelancer/scrum-tasks/${selectedFlScrumTask.id}/`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${userSession.token}`,
+        },
+        body: JSON.stringify({
+          status: flScrumStatusUpdate,
+          blocker_description: flScrumBlockerNote,
+          ...(flScrumComment.trim() ? { comment: flScrumComment.trim() } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setToast({ message: data.error || data.detail || 'Unable to update Scrum task.', type: 'error' });
+      } else {
+        setToast({ message: data.message || 'Sprint task updated successfully.', type: 'success' });
+        setSelectedFlScrumTask(null);
+        loadFreelancerScrumTasks();
+      }
+    } catch (err) {
+      setToast({ message: 'Network error updating Scrum task.', type: 'error' });
+    } finally {
+      setFlScrumSaving(false);
+    }
+  };
+
   const loadFreelancerReviews = React.useCallback(() => {
     if (!currentFlId) {
       setFreelancerDbReviews([]);
@@ -783,6 +854,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
     loadFreelancerContracts();
     loadFreelancerFinancials();
     loadFreelancerTasks();
+    loadFreelancerScrumTasks();
     loadMessagesCount();
     loadFreelancerProfileVerification();
     loadFreelancerReviews();
@@ -1815,7 +1887,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
         {activeTab === 'tasks' && (() => {
           const flDisplayName = userSession?.name || userSession?.user_id || userSession?.username || 'Freelancer';
           return (
-            <div className="p-8">
+            <div className="p-8 space-y-8">
               <KanbanBoard 
                 role="freelancer" 
                 currentUserName={flDisplayName} 
@@ -1824,6 +1896,194 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
                 isDark={isDark} 
                 onNavigateHome={() => setActiveTab('workspace')}
               />
+
+              {/* PHASE 2 - STAGE 4: SCRUM MASTER ASSIGNED SPRINT TASKS */}
+              <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-extrabold text-slate-900">Scrum Sprint Tasks Assigned to You</h3>
+                    <p className="text-xs text-slate-500 font-medium">
+                      Tasks scheduled by your project&apos;s Scrum Master. Updating sprint task status notifies the Scrum Master without affecting contract escrow.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={loadFreelancerScrumTasks}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${flScrumTasksLoading ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+
+                {flScrumTasksError ? (
+                  <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                    {flScrumTasksError}
+                  </div>
+                ) : flScrumTasksLoading && freelancerScrumTasks.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-6 text-center">Loading Scrum Sprint tasks...</p>
+                ) : freelancerScrumTasks.length === 0 ? (
+                  <div className="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500 font-semibold">
+                    No Scrum sprint tasks are currently assigned to your account.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {freelancerScrumTasks.map((t) => (
+                      <div
+                        key={t.id}
+                        className={`p-4 rounded-2xl border space-y-2.5 bg-slate-50/60 ${
+                          t.status === 'Blocked' || t.is_overdue ? 'border-rose-300' : 'border-slate-200'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700">
+                              {t.sprint_name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                t.priority === 'Critical'
+                                  ? 'bg-rose-600 text-white'
+                                  : t.priority === 'High'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-blue-50 text-blue-700'
+                              }`}
+                            >
+                              {t.priority}
+                            </span>
+                            {t.is_overdue && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">
+                                Overdue
+                              </span>
+                            )}
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-200/80 text-slate-800">
+                            {t.status}
+                          </span>
+                        </div>
+
+                        <div>
+                          <h4 className="text-sm font-extrabold text-slate-900">{t.title}</h4>
+                          <p className="text-[11px] font-bold text-slate-500">{t.project_title}</p>
+                        </div>
+
+                        {t.description && <p className="text-xs text-slate-600 leading-relaxed">{t.description}</p>}
+
+                        {t.status === 'Blocked' && t.blocker_description && (
+                          <p className="text-[11px] text-rose-700 bg-rose-50 p-2 rounded-xl border border-rose-200 font-semibold">
+                            Blocker: {t.blocker_description}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-semibold pt-1">
+                          <span>{t.due_date ? `Due: ${t.due_date}` : 'No due date'}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenFlScrumTask(t)}
+                            className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold cursor-pointer"
+                          >
+                            Update Status / Comment
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {selectedFlScrumTask && (
+                <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+                  <div className="p-6 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto border bg-white border-slate-200 text-slate-900 shadow-2xl space-y-4 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-extrabold text-indigo-600">{selectedFlScrumTask.sprint_name} • {selectedFlScrumTask.project_title}</p>
+                        <h3 className="text-base font-black text-slate-900 mt-0.5">{selectedFlScrumTask.title}</h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFlScrumTask(null)}
+                        className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {selectedFlScrumTask.description && (
+                      <p className="text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                        {selectedFlScrumTask.description}
+                      </p>
+                    )}
+
+                    <form onSubmit={handleUpdateFlScrumTask} className="space-y-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Task Status</label>
+                        <select
+                          value={flScrumStatusUpdate}
+                          onChange={(e) => setFlScrumStatusUpdate(e.target.value)}
+                          className="w-full p-2.5 border border-slate-200 rounded-xl font-bold bg-white"
+                        >
+                          {['To Do', 'In Progress', 'Under Review', 'Blocked', 'Done'].map((st) => (
+                            <option key={st} value={st}>{st}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {flScrumStatusUpdate === 'Blocked' && (
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">Blocker Description</label>
+                          <textarea
+                            rows={2}
+                            value={flScrumBlockerNote}
+                            onChange={(e) => setFlScrumBlockerNote(e.target.value)}
+                            placeholder="Explain what is blocking progress..."
+                            className="w-full p-2.5 border border-rose-200 rounded-xl font-semibold"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">Progress Update / Comment (Optional)</label>
+                        <textarea
+                          rows={2}
+                          value={flScrumComment}
+                          onChange={(e) => setFlScrumComment(e.target.value)}
+                          placeholder="Share progress note with your Scrum Master..."
+                          className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
+                        />
+                      </div>
+
+                      {(selectedFlScrumTask.updates || []).length > 0 && (
+                        <div className="space-y-1.5 max-h-32 overflow-y-auto pt-1">
+                          <p className="font-extrabold text-slate-600 uppercase text-[10px]">Recent Updates</p>
+                          {selectedFlScrumTask.updates.map((u) => (
+                            <div key={u.id} className="p-2 rounded-xl bg-slate-50 border border-slate-200">
+                              <span className="font-bold text-slate-500">{u.author_name}: </span>
+                              <span className="text-slate-800">{u.comment}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedFlScrumTask(null)}
+                          className="px-4 py-2 font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={flScrumSaving}
+                          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-extrabold cursor-pointer disabled:opacity-60"
+                        >
+                          {flScrumSaving ? 'Saving...' : 'Save Update'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()}

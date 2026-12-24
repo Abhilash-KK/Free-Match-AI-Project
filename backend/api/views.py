@@ -10,6 +10,7 @@ from .auth_utils import (
     SignedBearerAuthentication,
     IsAdminRole,
     IsScrumMasterRole,
+    IsFreelancerRole,
     get_user_role,
     get_active_scrum_assignment,
 )
@@ -45,13 +46,16 @@ from .models import (
     FreelancerWithdrawal,
     ProjectDocumentVerification,
     ScrumAssignment,
+    Sprint,
+    ScrumTask,
+    ScrumTaskUpdate,
 )
 
 from django.utils import timezone
 from django.utils.timezone import localtime
 
 import re, calendar
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, date
 
 def format_ist_datetime(dt, fmt="%b %d, %Y, %I:%M %p"):
     if not dt:
@@ -8439,6 +8443,48 @@ def _get_project_activities(proj, assignment, contracts=None, viewer_user=None):
                     "timestamp_display": format_ist_datetime(n.created_at),
                 })
 
+    # Stage 4: Include Sprint & ScrumTask coordination updates (separate from Phase 1 milestone tasks)
+    proj_sprints = list(Sprint.objects.filter(project=proj).order_by('-updated_at'))
+    for sp in proj_sprints:
+        sp_dt = sp.updated_at or sp.created_at
+        if sp_dt:
+            events.append({
+                "id": f"sprint_{sp.id}",
+                "category": "project",
+                "title": f"Sprint '{sp.name}' ({sp.status})",
+                "description": f"{sp.start_date.isoformat()} to {sp.end_date.isoformat()} — {sp.objective or 'Sprint schedule update.'}",
+                "status_badge": sp.status,
+                "project_id": proj.id,
+                "project_title": proj.title,
+                "timestamp": sp_dt.isoformat(),
+                "timestamp_display": format_ist_datetime(sp_dt),
+            })
+
+    scrum_tasks = list(
+        ScrumTask.objects.filter(project=proj)
+        .select_related('sprint', 'assigned_freelancer')
+        .order_by('-updated_at')
+    )
+    for st in scrum_tasks:
+        st_dt = st.updated_at or st.created_at
+        if st_dt:
+            assignee_str = ''
+            if st.assigned_freelancer:
+                a_name = f"{st.assigned_freelancer.first_name} {st.assigned_freelancer.last_name}".strip() or st.assigned_freelancer.username
+                assignee_str = f" • Assigned to {a_name}"
+            blocker_str = f" • Blocker: {st.blocker_description}" if st.status == 'Blocked' and st.blocker_description else ''
+            events.append({
+                "id": f"scrum_task_{st.id}",
+                "category": "task",
+                "title": f"Scrum Task: {st.title}",
+                "description": f"Sprint '{st.sprint.name}' • Status '{st.status}' • Priority {st.priority}{assignee_str}{blocker_str}",
+                "status_badge": st.status,
+                "project_id": proj.id,
+                "project_title": proj.title,
+                "timestamp": st_dt.isoformat(),
+                "timestamp_display": format_ist_datetime(st_dt),
+            })
+
     events.sort(key=lambda e: e.get('timestamp') or '', reverse=True)
 
     return {
@@ -8448,7 +8494,7 @@ def _get_project_activities(proj, assignment, contracts=None, viewer_user=None):
             "total_activities": len(events),
             "contracts_count": len(contracts),
             "milestones_count": len(milestones),
-            "tasks_count": len(tasks),
+            "tasks_count": len(tasks) + len(scrum_tasks),
             "notifications_count": len(project_notifs),
         },
     }
@@ -8913,6 +8959,27 @@ def scrum_master_dashboard_api(request):
         is_read=False,
     ).count() if assigned_project_ids else 0
 
+    # Stage 4: Real Sprint, Task, Blocker & Overdue dashboard alerts
+    active_sprints_count = Sprint.objects.filter(project_id__in=assigned_project_ids, status='Active').count() if assigned_project_ids else 0
+    sm_scrum_tasks = list(
+        ScrumTask.objects.filter(project_id__in=assigned_project_ids)
+        .select_related('project', 'sprint', 'assigned_freelancer')
+        .order_by('due_date', '-updated_at')
+    ) if assigned_project_ids else []
+    for a in active_assignments:
+        proj_tasks = [t for t in sm_scrum_tasks if t.project_id == a.project_id]
+        if proj_tasks:
+            _sync_overdue_task_notifications(a.project, proj_tasks, sm_user)
+
+    today = timezone.localdate()
+    blocked_tasks = [t for t in sm_scrum_tasks if t.status == 'Blocked']
+    overdue_tasks = [t for t in sm_scrum_tasks if t.due_date and t.status != 'Done' and t.due_date < today]
+    task_alerts = [
+        _serialize_scrum_task(t)
+        for t in sm_scrum_tasks
+        if t.status == 'Blocked' or (t.due_date and t.status != 'Done' and t.due_date < today)
+    ]
+
     return Response({
         "account": sm_data,
         "metrics": {
@@ -8921,9 +8988,14 @@ def scrum_master_dashboard_api(request):
             "total_team_members_count": len(distinct_member_ids),
             "active_contracts_count": active_contracts_count,
             "unread_messages_count": unread_messages_count,
+            "active_sprints_count": active_sprints_count,
+            "total_scrum_tasks_count": len(sm_scrum_tasks),
+            "blocked_tasks_count": len(blocked_tasks),
+            "overdue_tasks_count": len(overdue_tasks),
         },
         "assigned_projects": assigned_projects,
         "recent_activities": recent_activities,
+        "task_alerts": task_alerts,
         "notifications": [
             {
                 "id": n.id,
@@ -9250,3 +9322,988 @@ def scrum_master_mark_messages_read_api(request, project_id):
 
     updated_count = qs.update(is_read=True)
     return Response({"updated": updated_count}, status=status.HTTP_200_OK)
+
+
+# ==============================================================================
+# PHASE 2 - STAGE 4: SCRUM SPRINT MANAGEMENT & TASK EXECUTION APIS
+# ==============================================================================
+
+VALID_SPRINT_STATUSES = ('Planned', 'Active', 'Completed', 'Cancelled')
+VALID_SCRUM_TASK_STATUSES = ('To Do', 'In Progress', 'Under Review', 'Blocked', 'Done')
+VALID_SCRUM_TASK_PRIORITIES = ('Low', 'Medium', 'High', 'Critical')
+
+
+def _parse_date_field(raw_val):
+    """Parse YYYY-MM-DD date string or date object cleanly; returns None on empty/invalid."""
+    if raw_val is None:
+        return None
+    if isinstance(raw_val, datetime):
+        return raw_val.date()
+    if isinstance(raw_val, date):
+        return raw_val
+    text = str(raw_val).strip()
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+def _get_contracted_freelancer_ids(proj):
+    """Return set of User PKs for freelancers hired under a valid contract on `proj`."""
+    contracts = list(
+        _get_project_contracts(proj).exclude(status__in=['Cancelled', 'Archived', 'Terminated'])
+    )
+    valid_ids = set()
+    for c in contracts:
+        fl = c.freelancer or (resolve_user_account(c.freelancer_id_str) if c.freelancer_id_str else None)
+        if fl:
+            valid_ids.add(fl.id)
+    return valid_ids
+
+
+def _compute_scrum_task_overview(tasks):
+    """Compute Kanban column counts and overdue counts from a list of ScrumTask instances."""
+    today = timezone.localdate()
+    counts = {
+        "total": len(tasks),
+        "todo": 0,
+        "in_progress": 0,
+        "under_review": 0,
+        "blocked": 0,
+        "done": 0,
+        "overdue": 0,
+    }
+    for t in tasks:
+        if t.status == 'To Do':
+            counts['todo'] += 1
+        elif t.status == 'In Progress':
+            counts['in_progress'] += 1
+        elif t.status == 'Under Review':
+            counts['under_review'] += 1
+        elif t.status == 'Blocked':
+            counts['blocked'] += 1
+        elif t.status == 'Done':
+            counts['done'] += 1
+        if t.due_date and t.status != 'Done' and t.due_date < today:
+            counts['overdue'] += 1
+    return counts
+
+
+def _sync_overdue_task_notifications(proj, tasks, sm_user=None):
+    """Create persistent overdue alerts once for incomplete tasks past their due_date."""
+    today = timezone.localdate()
+    now_ts = timezone.now()
+    for t in tasks:
+        if t.due_date and t.status != 'Done' and t.due_date < today and not t.overdue_notified_at:
+            t.overdue_notified_at = now_ts
+            t.save(update_fields=['overdue_notified_at'])
+            recipients = []
+            if sm_user:
+                recipients.append(sm_user)
+            if t.assigned_freelancer and (not sm_user or t.assigned_freelancer.id != sm_user.id):
+                recipients.append(t.assigned_freelancer)
+            for rec in recipients:
+                try:
+                    create_event_notification(
+                        user=rec,
+                        notification_type='task',
+                        title=f"Overdue Task: {t.title}",
+                        message=f"Task '{t.title}' in project '{proj.title}' was due on {t.due_date.isoformat()} and is still '{t.status}'.",
+                        source_id=f"scrum_overdue_{t.id}",
+                        event_key=f"{rec.id}:SCRUM_OVERDUE:{t.id}",
+                        project_id=str(proj.id),
+                        project_name=proj.title,
+                    )
+                except Exception:
+                    pass
+
+
+def _serialize_scrum_task(task):
+    """Serialize a ScrumTask with sprint, assignee, overdue flag, blocker info, and updates."""
+    today = timezone.localdate()
+    is_overdue = bool(task.due_date and task.status != 'Done' and task.due_date < today)
+    fl = task.assigned_freelancer
+    fl_prof = getattr(fl, 'freelancer_profile', None) if fl else None
+    fl_name = (
+        (f"{fl.first_name} {fl.last_name}".strip() or fl.username)
+        if fl
+        else None
+    )
+    creator = task.created_by
+    creator_name = (
+        (f"{creator.first_name} {creator.last_name}".strip() or creator.username)
+        if creator
+        else 'Scrum Master'
+    )
+
+    updates_qs = task.updates.select_related('author', 'author__profile').all()
+    updates_list = [
+        {
+            "id": u.id,
+            "author_id": u.author_id,
+            "author": u.author.username,
+            "author_name": f"{u.author.first_name} {u.author.last_name}".strip() or u.author.username,
+            "author_role": get_user_role(u.author),
+            "comment": u.comment,
+            "status_at_update": u.status_at_update,
+            "created_at": u.created_at.isoformat() if u.created_at else None,
+            "created_at_display": format_ist_datetime(u.created_at) if u.created_at else '',
+        }
+        for u in updates_qs
+    ]
+
+    return {
+        "id": task.id,
+        "project_id": task.project_id,
+        "project_title": task.project.title if task.project else '',
+        "sprint_id": task.sprint_id,
+        "sprint_name": task.sprint.name if task.sprint else '',
+        "sprint_status": task.sprint.status if task.sprint else '',
+        "sprint_start_date": task.sprint.start_date.isoformat() if (task.sprint and task.sprint.start_date) else None,
+        "sprint_end_date": task.sprint.end_date.isoformat() if (task.sprint and task.sprint.end_date) else None,
+        "title": task.title,
+        "description": task.description,
+        "priority": task.priority,
+        "status": task.status,
+        "progress": task.get_progress_percentage(),
+        "start_date": task.start_date.isoformat() if task.start_date else None,
+        "due_date": task.due_date.isoformat() if task.due_date else None,
+        "is_overdue": is_overdue,
+        "blocker_description": task.blocker_description,
+        "assigned_freelancer_id": fl.id if fl else None,
+        "assigned_freelancer_user_id": fl.username if fl else None,
+        "assigned_freelancer_name": fl_name or 'Unassigned',
+        "assigned_freelancer": {
+            "id": fl.id,
+            "user_id": fl.username,
+            "name": fl_name,
+            "email": fl.email,
+            "title": (fl_prof.title if fl_prof else '') or 'Freelancer',
+        } if fl else None,
+        "created_by_name": creator_name,
+        "created_at": task.created_at.isoformat() if task.created_at else None,
+        "created_at_display": format_ist_datetime(task.created_at) if task.created_at else '',
+        "updated_at": task.updated_at.isoformat() if task.updated_at else None,
+        "updated_at_display": format_ist_datetime(task.updated_at) if task.updated_at else '',
+        "updates": updates_list,
+    }
+
+
+def _serialize_sprint(sprint, tasks=None):
+    """Serialize a Sprint with real task counts and completion percentage."""
+    if tasks is None:
+        tasks = list(sprint.tasks.select_related('assigned_freelancer').all())
+    task_counts = _compute_scrum_task_overview(tasks)
+    total = task_counts['total']
+    completion_pct = int(round((task_counts['done'] / total) * 100)) if total > 0 else 0
+    creator = sprint.created_by
+    creator_name = (
+        (f"{creator.first_name} {creator.last_name}".strip() or creator.username)
+        if creator
+        else 'Scrum Master'
+    )
+
+    return {
+        "id": sprint.id,
+        "project_id": sprint.project_id,
+        "project_title": sprint.project.title if sprint.project else '',
+        "name": sprint.name,
+        "objective": sprint.objective,
+        "start_date": sprint.start_date.isoformat() if sprint.start_date else None,
+        "end_date": sprint.end_date.isoformat() if sprint.end_date else None,
+        "status": sprint.status,
+        "completion_percentage": completion_pct,
+        "task_counts": task_counts,
+        "created_by_name": creator_name,
+        "created_at": sprint.created_at.isoformat() if sprint.created_at else None,
+        "created_at_display": format_ist_datetime(sprint.created_at) if sprint.created_at else '',
+        "updated_at": sprint.updated_at.isoformat() if sprint.updated_at else None,
+        "updated_at_display": format_ist_datetime(sprint.updated_at) if sprint.updated_at else '',
+    }
+
+
+def _check_sprint_date_overlap(proj, start_d, end_d, new_status, exclude_sprint_id=None):
+    """Return conflicting Sprint if new/edited Planned or Active sprint overlaps an existing Planned/Active sprint."""
+    if new_status not in ('Planned', 'Active'):
+        return None
+    qs = Sprint.objects.filter(
+        project=proj,
+        status__in=['Planned', 'Active'],
+        start_date__lte=end_d,
+        end_date__gte=start_d,
+    )
+    if exclude_sprint_id is not None:
+        qs = qs.exclude(id=exclude_sprint_id)
+    return qs.first()
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_sprints_api(request, project_id):
+    """Scrum Master-only: List or create Sprints for an actively assigned Project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if request.method == 'GET':
+        status_filter = (request.GET.get('status') or 'all').strip().lower()
+        sprints_qs = (
+            Sprint.objects.filter(project=proj)
+            .select_related('project', 'created_by')
+            .prefetch_related('tasks', 'tasks__assigned_freelancer')
+            .order_by('-start_date', '-created_at')
+        )
+        all_sprints = list(sprints_qs)
+
+        sprint_overview = {
+            "total": len(all_sprints),
+            "planned": sum(1 for s in all_sprints if s.status == 'Planned'),
+            "active": sum(1 for s in all_sprints if s.status == 'Active'),
+            "completed": sum(1 for s in all_sprints if s.status == 'Completed'),
+            "cancelled": sum(1 for s in all_sprints if s.status == 'Cancelled'),
+        }
+
+        all_tasks = list(
+            ScrumTask.objects.filter(project=proj)
+            .select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+            .prefetch_related('updates', 'updates__author')
+        )
+        _sync_overdue_task_notifications(proj, all_tasks, request.user)
+        task_overview = _compute_scrum_task_overview(all_tasks)
+
+        filtered_sprints = [
+            s for s in all_sprints
+            if status_filter == 'all' or s.status.lower() == status_filter
+        ]
+        tasks_by_sprint = {}
+        for t in all_tasks:
+            tasks_by_sprint.setdefault(t.sprint_id, []).append(t)
+
+        return Response({
+            "project_id": proj.id,
+            "project_title": proj.title,
+            "sprints": [_serialize_sprint(s, tasks_by_sprint.get(s.id, [])) for s in filtered_sprints],
+            "sprint_overview": sprint_overview,
+            "task_overview": task_overview,
+        }, status=status.HTTP_200_OK)
+
+    # POST: Create new Sprint
+    data = request.data or {}
+    name = (data.get('name') or '').strip()
+    objective = (data.get('objective') or '').strip()
+    sprint_status = (data.get('status') or 'Planned').strip()
+    start_d = _parse_date_field(data.get('start_date'))
+    end_d = _parse_date_field(data.get('end_date'))
+
+    if not name:
+        return Response({"error": "Sprint name is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not start_d or not end_d:
+        return Response({"error": "Valid start_date and end_date (YYYY-MM-DD) are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if end_d <= start_d:
+        return Response({"error": "Sprint end date must be after start date."}, status=status.HTTP_400_BAD_REQUEST)
+    if sprint_status not in VALID_SPRINT_STATUSES:
+        return Response(
+            {"error": f"Invalid sprint status. Must be one of: {', '.join(VALID_SPRINT_STATUSES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    conflict = _check_sprint_date_overlap(proj, start_d, end_d, sprint_status)
+    if conflict:
+        return Response(
+            {"error": f"Sprint dates overlap with existing {conflict.status} sprint '{conflict.name}' ({conflict.start_date.isoformat()} to {conflict.end_date.isoformat()})."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    sprint = Sprint.objects.create(
+        project=proj,
+        created_by=request.user,
+        name=name,
+        objective=objective,
+        start_date=start_d,
+        end_date=end_d,
+        status=sprint_status,
+    )
+
+    return Response(
+        {
+            "message": f"Sprint '{sprint.name}' created successfully.",
+            "sprint": _serialize_sprint(sprint, []),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['GET', 'PATCH', 'PUT'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_sprint_detail_api(request, project_id, sprint_id):
+    """Scrum Master-only: View or edit an existing Sprint for an actively assigned Project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    sprint = Sprint.objects.filter(id=sprint_id, project=proj).select_related('project', 'created_by').first()
+    if not sprint:
+        return Response({"error": "Sprint not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+    sprint_tasks = list(
+        sprint.tasks.select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+        .prefetch_related('updates', 'updates__author')
+    )
+
+    if request.method == 'GET':
+        return Response({
+            "sprint": _serialize_sprint(sprint, sprint_tasks),
+            "tasks": [_serialize_scrum_task(t) for t in sprint_tasks],
+        }, status=status.HTTP_200_OK)
+
+    data = request.data or {}
+    new_name = (data.get('name') if 'name' in data else sprint.name)
+    new_name = str(new_name or '').strip()
+    new_objective = str(data.get('objective') if 'objective' in data else sprint.objective).strip()
+    new_status = str(data.get('status') if 'status' in data else sprint.status).strip()
+    new_start = _parse_date_field(data.get('start_date')) if 'start_date' in data else sprint.start_date
+    new_end = _parse_date_field(data.get('end_date')) if 'end_date' in data else sprint.end_date
+
+    if not new_name:
+        return Response({"error": "Sprint name cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+    if not new_start or not new_end:
+        return Response({"error": "Valid start_date and end_date are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_end <= new_start:
+        return Response({"error": "Sprint end date must be after start date."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status not in VALID_SPRINT_STATUSES:
+        return Response(
+            {"error": f"Invalid sprint status. Must be one of: {', '.join(VALID_SPRINT_STATUSES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    conflict = _check_sprint_date_overlap(proj, new_start, new_end, new_status, exclude_sprint_id=sprint.id)
+    if conflict:
+        return Response(
+            {"error": f"Sprint dates overlap with existing {conflict.status} sprint '{conflict.name}' ({conflict.start_date.isoformat()} to {conflict.end_date.isoformat()})."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    sprint.name = new_name
+    sprint.objective = new_objective
+    sprint.status = new_status
+    sprint.start_date = new_start
+    sprint.end_date = new_end
+    sprint.save()
+
+    return Response(
+        {
+            "message": f"Sprint '{sprint.name}' updated.",
+            "sprint": _serialize_sprint(sprint, sprint_tasks),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_tasks_api(request, project_id):
+    """Scrum Master-only: List/filter/search ScrumTasks or create a new ScrumTask in an assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if request.method == 'GET':
+        all_tasks = list(
+            ScrumTask.objects.filter(project=proj)
+            .select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+            .prefetch_related('updates', 'updates__author')
+            .order_by('-created_at')
+        )
+        _sync_overdue_task_notifications(proj, all_tasks, request.user)
+        task_overview = _compute_scrum_task_overview(all_tasks)
+
+        sprint_filter = (request.GET.get('sprint_id') or '').strip()
+        freelancer_filter = (request.GET.get('freelancer_id') or '').strip()
+        priority_filter = (request.GET.get('priority') or 'all').strip().lower()
+        status_filter = (request.GET.get('status') or 'all').strip().lower()
+        search_q = (request.GET.get('search') or '').strip().lower()
+        overdue_only = (request.GET.get('overdue') or '').strip().lower() == 'true'
+
+        today = timezone.localdate()
+        filtered = []
+        for t in all_tasks:
+            if sprint_filter and sprint_filter != 'all' and str(t.sprint_id) != sprint_filter:
+                continue
+            if freelancer_filter and freelancer_filter != 'all':
+                if freelancer_filter == 'unassigned' and t.assigned_freelancer_id is not None:
+                    continue
+                elif freelancer_filter != 'unassigned' and str(t.assigned_freelancer_id) != freelancer_filter:
+                    continue
+            if priority_filter != 'all' and t.priority.lower() != priority_filter:
+                continue
+            if status_filter != 'all' and t.status.lower() != status_filter:
+                continue
+            if search_q and search_q not in (t.title or '').lower() and search_q not in (t.description or '').lower():
+                continue
+            if overdue_only and not (t.due_date and t.status != 'Done' and t.due_date < today):
+                continue
+            filtered.append(t)
+
+        serialized = [_serialize_scrum_task(t) for t in filtered]
+        board = {
+            "To Do": [x for x in serialized if x['status'] == 'To Do'],
+            "In Progress": [x for x in serialized if x['status'] == 'In Progress'],
+            "Under Review": [x for x in serialized if x['status'] == 'Under Review'],
+            "Blocked": [x for x in serialized if x['status'] == 'Blocked'],
+            "Done": [x for x in serialized if x['status'] == 'Done'],
+        }
+        alerts = [
+            _serialize_scrum_task(t)
+            for t in all_tasks
+            if t.status == 'Blocked' or (t.due_date and t.status != 'Done' and t.due_date < today)
+        ]
+        team = _get_project_team_members(proj)
+
+        return Response({
+            "project_id": proj.id,
+            "project_title": proj.title,
+            "tasks": serialized,
+            "board": board,
+            "task_overview": task_overview,
+            "alerts": alerts,
+            "assignable_freelancers": team['freelancers'],
+        }, status=status.HTTP_200_OK)
+
+    # POST: Create a new ScrumTask
+    data = request.data or {}
+    sprint_id = data.get('sprint_id') or data.get('sprint')
+    title = (data.get('title') or '').strip()
+    description = (data.get('description') or '').strip()
+    priority = (data.get('priority') or 'Medium').strip()
+    task_status = (data.get('status') or 'To Do').strip()
+    blocker_desc = (data.get('blocker_description') or '').strip()
+    start_d = _parse_date_field(data.get('start_date'))
+    due_d = _parse_date_field(data.get('due_date'))
+    fl_raw = data.get('assigned_freelancer_id') if 'assigned_freelancer_id' in data else data.get('assigned_freelancer')
+
+    if not sprint_id:
+        return Response({"error": "sprint_id is required."}, status=status.HTTP_400_BAD_REQUEST)
+    sprint = Sprint.objects.filter(id=sprint_id, project=proj).first() if str(sprint_id).isdigit() else None
+    if not sprint:
+        return Response({"error": "Selected sprint does not belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if not title:
+        return Response({"error": "Task title is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if priority not in VALID_SCRUM_TASK_PRIORITIES:
+        return Response(
+            {"error": f"Invalid priority. Must be one of: {', '.join(VALID_SCRUM_TASK_PRIORITIES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if task_status not in VALID_SCRUM_TASK_STATUSES:
+        return Response(
+            {"error": f"Invalid task status. Must be one of: {', '.join(VALID_SCRUM_TASK_STATUSES)}."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if 'start_date' in data and data.get('start_date') and not start_d:
+        return Response({"error": "Invalid start_date format (expected YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+    if 'due_date' in data and data.get('due_date') and not due_d:
+        return Response({"error": "Invalid due_date format (expected YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+    if start_d and due_d and due_d < start_d:
+        return Response({"error": "Task due_date cannot be earlier than start_date."}, status=status.HTTP_400_BAD_REQUEST)
+
+    assigned_fl_user = None
+    if fl_raw is not None and str(fl_raw).strip() != '':
+        fl_str = str(fl_raw).strip()
+        if fl_str.isdigit():
+            assigned_fl_user = User.objects.filter(id=int(fl_str)).first()
+        else:
+            assigned_fl_user = resolve_user_account(fl_str)
+        contracted_ids = _get_contracted_freelancer_ids(proj)
+        if not assigned_fl_user or assigned_fl_user.id not in contracted_ids:
+            return Response(
+                {"error": "Only freelancers hired under a valid contract for this project can be assigned to tasks."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    task = ScrumTask.objects.create(
+        project=proj,
+        sprint=sprint,
+        assigned_freelancer=assigned_fl_user,
+        created_by=request.user,
+        title=title,
+        description=description,
+        priority=priority,
+        status=task_status,
+        start_date=start_d,
+        due_date=due_d,
+        blocker_description=blocker_desc,
+    )
+
+    if assigned_fl_user:
+        try:
+            create_event_notification(
+                user=assigned_fl_user,
+                notification_type='task',
+                title=f"New Sprint Task Assigned: {task.title}",
+                message=f"You have been assigned '{task.title}' in Sprint '{sprint.name}' ({proj.title}) with priority {task.priority}.",
+                source_id=f"scrum_task_assign_{task.id}",
+                event_key=f"{assigned_fl_user.id}:SCRUM_TASK_ASSIGN:{task.id}",
+                project_id=str(proj.id),
+                project_name=proj.title,
+            )
+        except Exception:
+            pass
+
+    if task.status == 'Blocked':
+        try:
+            create_event_notification(
+                user=request.user,
+                notification_type='task',
+                title=f"Task Blocked: {task.title}",
+                message=f"Task '{task.title}' in '{proj.title}' is marked Blocked. {task.blocker_description}".strip(),
+                source_id=f"scrum_task_blocked_{task.id}",
+                event_key=f"{request.user.id}:SCRUM_TASK_BLOCKED:{task.id}:{int(timezone.now().timestamp())}",
+                project_id=str(proj.id),
+                project_name=proj.title,
+            )
+        except Exception:
+            pass
+
+    _sync_overdue_task_notifications(proj, [task], request.user)
+    task = ScrumTask.objects.select_related(
+        'project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by'
+    ).prefetch_related('updates', 'updates__author').get(id=task.id)
+
+    return Response(
+        {
+            "message": f"Task '{task.title}' created in sprint '{sprint.name}'.",
+            "task": _serialize_scrum_task(task),
+        },
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(['GET', 'PATCH', 'PUT'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_task_detail_api(request, project_id, task_id):
+    """Scrum Master-only: View or edit a ScrumTask in an actively assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    task = (
+        ScrumTask.objects.filter(id=task_id, project=proj)
+        .select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+        .prefetch_related('updates', 'updates__author')
+        .first()
+    )
+    if not task:
+        return Response({"error": "Task not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+    if request.method == 'GET':
+        _sync_overdue_task_notifications(proj, [task], request.user)
+        return Response({"task": _serialize_scrum_task(task)}, status=status.HTTP_200_OK)
+
+    data = request.data or {}
+    old_status = task.status
+    old_fl_id = task.assigned_freelancer_id
+
+    if 'sprint_id' in data or 'sprint' in data:
+        sp_raw = data.get('sprint_id') if 'sprint_id' in data else data.get('sprint')
+        new_sp = Sprint.objects.filter(id=sp_raw, project=proj).first() if str(sp_raw).isdigit() else None
+        if not new_sp:
+            return Response({"error": "Target sprint does not belong to this project."}, status=status.HTTP_400_BAD_REQUEST)
+        task.sprint = new_sp
+
+    if 'title' in data:
+        new_title = str(data.get('title') or '').strip()
+        if not new_title:
+            return Response({"error": "Task title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+        task.title = new_title
+
+    if 'description' in data:
+        task.description = str(data.get('description') or '').strip()
+
+    if 'priority' in data:
+        new_pri = str(data.get('priority') or '').strip()
+        if new_pri not in VALID_SCRUM_TASK_PRIORITIES:
+            return Response(
+                {"error": f"Invalid priority. Must be one of: {', '.join(VALID_SCRUM_TASK_PRIORITIES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        task.priority = new_pri
+
+    if 'status' in data:
+        new_st = str(data.get('status') or '').strip()
+        if new_st not in VALID_SCRUM_TASK_STATUSES:
+            return Response(
+                {"error": f"Invalid status. Must be one of: {', '.join(VALID_SCRUM_TASK_STATUSES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        task.status = new_st
+
+    if 'blocker_description' in data:
+        task.blocker_description = str(data.get('blocker_description') or '').strip()
+
+    new_start = task.start_date
+    if 'start_date' in data:
+        if data.get('start_date'):
+            new_start = _parse_date_field(data.get('start_date'))
+            if not new_start:
+                return Response({"error": "Invalid start_date format (expected YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            new_start = None
+
+    new_due = task.due_date
+    if 'due_date' in data:
+        if data.get('due_date'):
+            new_due = _parse_date_field(data.get('due_date'))
+            if not new_due:
+                return Response({"error": "Invalid due_date format (expected YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            new_due = None
+
+    if new_start and new_due and new_due < new_start:
+        return Response({"error": "Task due_date cannot be earlier than start_date."}, status=status.HTTP_400_BAD_REQUEST)
+    if 'due_date' in data and new_due != task.due_date:
+        task.overdue_notified_at = None
+    task.start_date = new_start
+    task.due_date = new_due
+
+    if 'assigned_freelancer_id' in data or 'assigned_freelancer' in data:
+        fl_raw = data.get('assigned_freelancer_id') if 'assigned_freelancer_id' in data else data.get('assigned_freelancer')
+        if fl_raw is None or str(fl_raw).strip() == '':
+            task.assigned_freelancer = None
+        else:
+            fl_str = str(fl_raw).strip()
+            candidate = User.objects.filter(id=int(fl_str)).first() if fl_str.isdigit() else resolve_user_account(fl_str)
+            contracted_ids = _get_contracted_freelancer_ids(proj)
+            if not candidate or candidate.id not in contracted_ids:
+                return Response(
+                    {"error": "Only freelancers hired under a valid contract for this project can be assigned to tasks."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            task.assigned_freelancer = candidate
+
+    task.save()
+
+    # Notify on reassignment
+    if task.assigned_freelancer and task.assigned_freelancer_id != old_fl_id:
+        try:
+            create_event_notification(
+                user=task.assigned_freelancer,
+                notification_type='task',
+                title=f"Task Assigned to You: {task.title}",
+                message=f"You were assigned task '{task.title}' in project '{proj.title}' (Priority: {task.priority}).",
+                source_id=f"scrum_task_reassign_{task.id}_{task.assigned_freelancer_id}",
+                event_key=f"{task.assigned_freelancer_id}:SCRUM_REASSIGN:{task.id}:{int(timezone.now().timestamp())}",
+                project_id=str(proj.id),
+                project_name=proj.title,
+            )
+        except Exception:
+            pass
+
+    # Notify on newly Blocked status
+    if task.status == 'Blocked' and old_status != 'Blocked':
+        try:
+            create_event_notification(
+                user=request.user,
+                notification_type='task',
+                title=f"Task Marked Blocked: {task.title}",
+                message=f"Task '{task.title}' is now Blocked. {task.blocker_description}".strip(),
+                source_id=f"scrum_task_blocked_{task.id}",
+                event_key=f"{request.user.id}:SCRUM_BLOCKED:{task.id}:{int(timezone.now().timestamp())}",
+                project_id=str(proj.id),
+                project_name=proj.title,
+            )
+        except Exception:
+            pass
+
+    _sync_overdue_task_notifications(proj, [task], request.user)
+    task = ScrumTask.objects.select_related(
+        'project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by'
+    ).prefetch_related('updates', 'updates__author').get(id=task.id)
+
+    return Response(
+        {
+            "message": f"Task '{task.title}' updated.",
+            "task": _serialize_scrum_task(task),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_task_comment_api(request, project_id, task_id):
+    """Scrum Master-only: Post a coordination comment on a ScrumTask in an assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    task = ScrumTask.objects.filter(id=task_id, project=proj).first()
+    if not task:
+        return Response({"error": "Task not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+    comment = ((request.data or {}).get('comment') or '').strip()
+    if not comment:
+        return Response({"error": "Comment cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+
+    upd = ScrumTaskUpdate.objects.create(
+        task=task,
+        author=request.user,
+        comment=comment,
+        status_at_update=task.status,
+    )
+    if task.assigned_freelancer:
+        try:
+            create_event_notification(
+                user=task.assigned_freelancer,
+                notification_type='task',
+                title=f"Scrum Master Comment on '{task.title}'",
+                message=comment[:120],
+                source_id=f"scrum_upd_{upd.id}",
+                event_key=f"{task.assigned_freelancer.id}:SCRUM_UPD:{upd.id}",
+                project_id=str(proj.id),
+                project_name=proj.title,
+            )
+        except Exception:
+            pass
+
+    task = ScrumTask.objects.select_related(
+        'project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by'
+    ).prefetch_related('updates', 'updates__author').get(id=task.id)
+    return Response({"task": _serialize_scrum_task(task)}, status=status.HTTP_201_CREATED)
+
+
+# ==============================================================================
+# PHASE 2 - STAGE 4: FREELANCER SCRUM TASK ACCESS APIS
+# ==============================================================================
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsFreelancerRole])
+def freelancer_scrum_tasks_api(request):
+    """Freelancer-only: Return strictly ScrumTasks assigned to request.user on projects where they hold a valid contract."""
+    fl_user = request.user
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    priority_filter = (request.GET.get('priority') or 'all').strip().lower()
+    search_q = (request.GET.get('search') or '').strip().lower()
+
+    tasks_qs = (
+        ScrumTask.objects.filter(assigned_freelancer=fl_user)
+        .select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+        .prefetch_related('updates', 'updates__author')
+        .order_by('due_date', '-updated_at')
+    )
+
+    valid_tasks = []
+    contract_cache = {}
+    for t in tasks_qs:
+        if t.project_id not in contract_cache:
+            contract_cache[t.project_id] = fl_user.id in _get_contracted_freelancer_ids(t.project)
+        if not contract_cache[t.project_id]:
+            continue
+        if status_filter != 'all' and t.status.lower() != status_filter:
+            continue
+        if priority_filter != 'all' and t.priority.lower() != priority_filter:
+            continue
+        if search_q and search_q not in (t.title or '').lower() and search_q not in (t.description or '').lower():
+            continue
+        valid_tasks.append(t)
+
+    return Response({
+        "tasks": [_serialize_scrum_task(t) for t in valid_tasks],
+        "overview": _compute_scrum_task_overview(valid_tasks),
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'PATCH', 'PUT'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsFreelancerRole])
+def freelancer_scrum_task_detail_api(request, task_id):
+    """Freelancer-only: View or update status/progress strictly on a ScrumTask assigned to request.user."""
+    task = (
+        ScrumTask.objects.filter(id=task_id)
+        .select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+        .prefetch_related('updates', 'updates__author')
+        .first()
+    )
+    if not task:
+        return Response({"error": "Task not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if task.assigned_freelancer_id != request.user.id or request.user.id not in _get_contracted_freelancer_ids(task.project):
+        return Response(
+            {"error": "You can only view or update Scrum tasks assigned directly to you on your contracted projects."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    if request.method == 'GET':
+        return Response({"task": _serialize_scrum_task(task)}, status=status.HTTP_200_OK)
+
+    data = request.data or {}
+    # Reject attempts by a freelancer to alter sprint details, assignment, deadlines, priority, or project
+    restricted_fields = {
+        'sprint', 'sprint_id', 'assigned_freelancer', 'assigned_freelancer_id',
+        'project', 'project_id', 'start_date', 'due_date', 'priority', 'title',
+        'objective', 'name', 'end_date',
+    }
+    attempted_restricted = [k for k in restricted_fields if k in data]
+    if attempted_restricted:
+        return Response(
+            {"error": f"Freelancers cannot modify restricted fields ({', '.join(sorted(attempted_restricted))})."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    old_status = task.status
+    if 'status' in data:
+        new_st = str(data.get('status') or '').strip()
+        if new_st not in VALID_SCRUM_TASK_STATUSES:
+            return Response(
+                {"error": f"Invalid status. Must be one of: {', '.join(VALID_SCRUM_TASK_STATUSES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        task.status = new_st
+
+    if 'blocker_description' in data:
+        task.blocker_description = str(data.get('blocker_description') or '').strip()
+
+    task.save()
+
+    comment_text = (data.get('comment') or '').strip()
+    if comment_text:
+        ScrumTaskUpdate.objects.create(
+            task=task,
+            author=request.user,
+            comment=comment_text,
+            status_at_update=task.status,
+        )
+
+    # Notify active Scrum Master on status transition (especially Blocked)
+    active_sm_assign = ScrumAssignment.objects.filter(
+        project=task.project, released_at__isnull=True
+    ).select_related('scrum_master').first()
+    if active_sm_assign and (task.status != old_status or comment_text):
+        fl_display = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+        title_msg = (
+            f"Blocker Reported on '{task.title}'"
+            if task.status == 'Blocked' and old_status != 'Blocked'
+            else f"Freelancer Task Update: '{task.title}'"
+        )
+        body_msg = (
+            f"{fl_display} updated '{task.title}' to '{task.status}'"
+            + (f" — Blocker: {task.blocker_description}" if task.status == 'Blocked' and task.blocker_description else '')
+            + (f" — Note: {comment_text}" if comment_text else '')
+        )
+        try:
+            create_event_notification(
+                user=active_sm_assign.scrum_master,
+                notification_type='task',
+                title=title_msg,
+                message=body_msg[:240],
+                source_id=f"fl_task_upd_{task.id}",
+                event_key=f"{active_sm_assign.scrum_master_id}:FL_TASK:{task.id}:{int(timezone.now().timestamp())}",
+                project_id=str(task.project_id),
+                project_name=task.project.title,
+            )
+        except Exception:
+            pass
+
+    task = ScrumTask.objects.select_related(
+        'project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by'
+    ).prefetch_related('updates', 'updates__author').get(id=task.id)
+    return Response(
+        {
+            "message": f"Task '{task.title}' updated.",
+            "task": _serialize_scrum_task(task),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsFreelancerRole])
+def freelancer_scrum_task_comment_api(request, task_id):
+    """Freelancer-only: Add a progress update comment on a ScrumTask assigned to request.user."""
+    task = ScrumTask.objects.filter(id=task_id).select_related('project').first()
+    if not task:
+        return Response({"error": "Task not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if task.assigned_freelancer_id != request.user.id or request.user.id not in _get_contracted_freelancer_ids(task.project):
+        return Response(
+            {"error": "You can only comment on Scrum tasks assigned to you."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    comment_text = ((request.data or {}).get('comment') or '').strip()
+    if not comment_text:
+        return Response({"error": "Comment cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+
+    upd = ScrumTaskUpdate.objects.create(
+        task=task,
+        author=request.user,
+        comment=comment_text,
+        status_at_update=task.status,
+    )
+
+    active_sm_assign = ScrumAssignment.objects.filter(
+        project=task.project, released_at__isnull=True
+    ).select_related('scrum_master').first()
+    if active_sm_assign:
+        fl_display = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+        try:
+            create_event_notification(
+                user=active_sm_assign.scrum_master,
+                notification_type='task',
+                title=f"Progress Note on '{task.title}'",
+                message=f"{fl_display}: {comment_text[:150]}",
+                source_id=f"fl_comment_{upd.id}",
+                event_key=f"{active_sm_assign.scrum_master_id}:FL_CMT:{upd.id}",
+                project_id=str(task.project_id),
+                project_name=task.project.title,
+            )
+        except Exception:
+            pass
+
+    task = ScrumTask.objects.select_related(
+        'project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by'
+    ).prefetch_related('updates', 'updates__author').get(id=task.id)
+    return Response({"task": _serialize_scrum_task(task)}, status=status.HTTP_201_CREATED)

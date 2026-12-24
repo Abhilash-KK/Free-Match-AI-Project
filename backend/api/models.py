@@ -521,6 +521,138 @@ class ScrumAssignment(models.Model):
         return f"{self.project.title} -> {self.scrum_master.username} [{state}]"
 
 
+class Sprint(models.Model):
+    """
+    Phase 2 - Stage 4: Sprint owned by an approved, Scrum-Master-assigned Project.
+    Preserves historical sprint records across Planned, Active, Completed, and Cancelled states.
+    """
+    STATUS_CHOICES = (
+        ('Planned', 'Planned'),
+        ('Active', 'Active'),
+        ('Completed', 'Completed'),
+        ('Cancelled', 'Cancelled'),
+    )
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='sprints',
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_sprints',
+    )
+    name = models.CharField(max_length=200)
+    objective = models.TextField(blank=True, default='')
+    start_date = models.DateField()
+    end_date = models.DateField()
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='Planned')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-start_date', '-created_at']
+
+    def __str__(self):
+        return f"Sprint '{self.name}' ({self.status}) - {self.project.title}"
+
+
+class ScrumTask(models.Model):
+    """
+    Phase 2 - Stage 4: Scrum coordination task belonging to a Sprint and Project.
+    Kept logically separate from Phase 1 SprintTask (contract milestone deliverables)
+    so task completion never alters milestone approvals or triggers payment releases.
+    """
+    STATUS_CHOICES = (
+        ('To Do', 'To Do'),
+        ('In Progress', 'In Progress'),
+        ('Under Review', 'Under Review'),
+        ('Blocked', 'Blocked'),
+        ('Done', 'Done'),
+    )
+    PRIORITY_CHOICES = (
+        ('Low', 'Low'),
+        ('Medium', 'Medium'),
+        ('High', 'High'),
+        ('Critical', 'Critical'),
+    )
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.CASCADE,
+        related_name='scrum_tasks',
+    )
+    sprint = models.ForeignKey(
+        Sprint,
+        on_delete=models.CASCADE,
+        related_name='tasks',
+    )
+    assigned_freelancer = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='scrum_tasks',
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_scrum_tasks',
+    )
+    title = models.CharField(max_length=250)
+    description = models.TextField(blank=True, default='')
+    priority = models.CharField(max_length=20, choices=PRIORITY_CHOICES, default='Medium')
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='To Do')
+    start_date = models.DateField(null=True, blank=True)
+    due_date = models.DateField(null=True, blank=True)
+    blocker_description = models.TextField(blank=True, default='')
+    overdue_notified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def get_progress_percentage(self):
+        return {
+            'Done': 100,
+            'Under Review': 60,
+            'In Progress': 30,
+            'Blocked': 25,
+            'To Do': 0,
+        }.get(self.status, 0)
+
+    def __str__(self):
+        return f"[{self.sprint.name}] {self.title} ({self.status})"
+
+
+class ScrumTaskUpdate(models.Model):
+    """Progress updates and comments on ScrumTask records."""
+    task = models.ForeignKey(
+        ScrumTask,
+        on_delete=models.CASCADE,
+        related_name='updates',
+    )
+    author = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='scrum_task_updates',
+    )
+    comment = models.TextField()
+    status_at_update = models.CharField(max_length=30, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"Update on {self.task.title} by {self.author.username}"
+
+
 
 
 
