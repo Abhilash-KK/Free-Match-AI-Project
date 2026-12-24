@@ -156,7 +156,8 @@ const MessagingCenter = ({ userSession, role = 'client', isDark = false, onNavig
         body: JSON.stringify({
           sender: currentUserId,
           receiver: selectedCounterpart,
-          content: text
+          content: text,
+          ...(activeConversation?.projectId ? { project_id: activeConversation.projectId } : {})
         })
       });
 

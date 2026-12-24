@@ -93,5 +93,11 @@ urlpatterns = [
     path('admin/scrum-assignments/', views.admin_scrum_assignments_list_api, name='admin_scrum_assignments_list_api'),
     path('scrum-master/projects/', views.scrum_master_projects_api, name='scrum_master_projects_api'),
     path('scrum-master/projects/<str:project_id>/', views.scrum_master_project_detail_api, name='scrum_master_project_detail_api'),
+
+    # PHASE 2 - STAGE 3: SCRUM MASTER TEAM, ACTIVITIES & PROJECT COMMUNICATION ROUTES
+    path('scrum-master/projects/<str:project_id>/team/', views.scrum_master_project_team_api, name='scrum_master_project_team_api'),
+    path('scrum-master/projects/<str:project_id>/activities/', views.scrum_master_project_activities_api, name='scrum_master_project_activities_api'),
+    path('scrum-master/projects/<str:project_id>/messages/', views.scrum_master_project_messages_api, name='scrum_master_project_messages_api'),
+    path('scrum-master/projects/<str:project_id>/messages/mark-read/', views.scrum_master_mark_messages_read_api, name='scrum_master_mark_messages_read_api'),
 ]
 

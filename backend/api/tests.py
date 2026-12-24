@@ -2,7 +2,18 @@ from django.contrib.auth.models import User
 from django.db import IntegrityError
 from rest_framework import status
 from rest_framework.test import APITestCase
-from .models import UserProfile, Project, SkillCategory, ScrumAssignment
+from .models import (
+    UserProfile,
+    FreelancerProfile,
+    Project,
+    SkillCategory,
+    Contract,
+    ContractMilestone,
+    SprintTask,
+    Message,
+    Notification,
+    ScrumAssignment,
+)
 
 
 class ScrumMasterStage1Tests(APITestCase):
@@ -547,3 +558,356 @@ class ScrumMasterStage2Tests(APITestCase):
                 status.HTTP_403_FORBIDDEN,
             )
             self.assertEqual(self.client.get('/api/admin/scrum-assignments/').status_code, status.HTTP_403_FORBIDDEN)
+
+
+class ScrumMasterStage3Tests(APITestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='admin_stage3',
+            email='admin3@freematch.ai',
+            password='Password123!',
+            first_name='Stage3',
+            last_name='Admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        UserProfile.objects.create(user=self.admin_user, role='admin', verified=True)
+
+        self.client_user = User.objects.create_user(
+            username='client_stage3',
+            email='client3@freematch.ai',
+            password='ClientPass123!',
+            first_name='Claire',
+            last_name='Client',
+        )
+        UserProfile.objects.create(user=self.client_user, role='client', company_name='Northstar Labs', verified=True)
+
+        self.fl_hired = User.objects.create_user(
+            username='fl_hired',
+            email='fl_hired@freematch.ai',
+            password='FreelancerPass123!',
+            first_name='Haines',
+            last_name='Dev',
+        )
+        UserProfile.objects.create(user=self.fl_hired, role='freelancer', verified=True)
+        FreelancerProfile.objects.create(
+            user=self.fl_hired,
+            title='Full Stack Engineer',
+            headline='Django & React Specialist',
+            skills_list='React.js, Django, PostgreSQL',
+            years_experience='4',
+            rating=4.9,
+            verified=True,
+        )
+
+        self.fl_unrelated = User.objects.create_user(
+            username='fl_unrelated',
+            email='fl_unrelated@freematch.ai',
+            password='FreelancerPass123!',
+            first_name='Maya',
+            last_name='Other',
+        )
+        UserProfile.objects.create(user=self.fl_unrelated, role='freelancer', verified=True)
+
+        self.sm1 = User.objects.create_user(
+            username='sm_stage3_one',
+            email='sm3_1@freematch.ai',
+            password='ScrumPass123!',
+            first_name='Priya',
+            last_name='Nair',
+        )
+        UserProfile.objects.create(user=self.sm1, role='scrum_master', verified=True)
+
+        self.sm2 = User.objects.create_user(
+            username='sm_stage3_two',
+            email='sm3_2@freematch.ai',
+            password='ScrumPass123!',
+            first_name='Rohan',
+            last_name='Menon',
+        )
+        UserProfile.objects.create(user=self.sm2, role='scrum_master', verified=True)
+
+        self.category = SkillCategory.objects.create(name='Web Development')
+
+        self.proj_a = Project.objects.create(
+            client=self.client_user,
+            category=self.category,
+            title='Project Alpha',
+            description='Primary client portal',
+            skills_required='React.js, Django, PostgreSQL',
+            budget='₹10,000',
+            duration='2 Weeks',
+            approval_status='Approved',
+            status='In Progress',
+        )
+        self.proj_b = Project.objects.create(
+            client=self.client_user,
+            category=self.category,
+            title='Project Beta',
+            description='Secondary mobile portal',
+            skills_required='Python, React Native',
+            budget='₹12,000',
+            duration='1 Month',
+            approval_status='Approved',
+            status='In Progress',
+        )
+
+        self.contract_a = Contract.objects.create(
+            contract_id='FMCT-A-001',
+            project=self.proj_a,
+            client=self.client_user,
+            freelancer=self.fl_hired,
+            freelancer_name='Haines Dev',
+            project_name=self.proj_a.title,
+            status='Active',
+            agreed_amount='₹10,000',
+        )
+        self.contract_b = Contract.objects.create(
+            contract_id='FMCT-B-001',
+            project=self.proj_b,
+            client=self.client_user,
+            freelancer=self.fl_unrelated,
+            freelancer_name='Maya Other',
+            project_name=self.proj_b.title,
+            status='Active',
+            agreed_amount='₹12,000',
+        )
+
+        ContractMilestone.objects.create(
+            contract=self.contract_a,
+            milestone_number=1,
+            title='API Foundation',
+            amount='₹5,000',
+            status='Paid',
+        )
+        ContractMilestone.objects.create(
+            contract=self.contract_a,
+            milestone_number=2,
+            title='Frontend Delivery',
+            amount='₹5,000',
+            status='Pending',
+        )
+        SprintTask.objects.create(
+            project=self.proj_a,
+            assignee=self.fl_hired,
+            title='Build Project APIs',
+            status='Done',
+        )
+        SprintTask.objects.create(
+            project=self.proj_b,
+            assignee=self.fl_unrelated,
+            title='Beta Secret Task',
+            status='In Progress',
+        )
+
+        self.assign_a = ScrumAssignment.objects.create(
+            project=self.proj_a,
+            scrum_master=self.sm1,
+            assigned_by=self.admin_user,
+        )
+        self.assign_b = ScrumAssignment.objects.create(
+            project=self.proj_b,
+            scrum_master=self.sm2,
+            assigned_by=self.admin_user,
+        )
+
+        Notification.objects.create(
+            user=self.sm1,
+            notification_type='project',
+            title='Alpha Update',
+            message='Milestone 1 paid on Alpha',
+            project_id=str(self.proj_a.id),
+            project_name=self.proj_a.title,
+        )
+        Notification.objects.create(
+            user=self.sm1,
+            notification_type='project',
+            title='Unassigned Alert',
+            message='Old alert on Project Beta',
+            project_id=str(self.proj_b.id),
+            project_name=self.proj_b.title,
+        )
+
+    def _login(self, identifier, password, role):
+        res = self.client.post(
+            '/api/auth/login/',
+            {'identifier': identifier, 'password': password, 'role': role},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        return res.data['token']
+
+    def test_dashboard_overview_team_and_activities_real_data_isolation(self):
+        sm1_tok = self._login('sm_stage3_one', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm1_tok}')
+
+        # Dashboard returns real counts, skills, team_count, and only Alpha activities/notifications
+        dash = self.client.get('/api/scrum-master/dashboard/')
+        self.assertEqual(dash.status_code, status.HTTP_200_OK)
+        self.assertEqual(dash.data['metrics']['assigned_projects_count'], 1)
+        self.assertEqual(dash.data['metrics']['total_team_members_count'], 2)
+        self.assertEqual(dash.data['metrics']['active_contracts_count'], 1)
+        self.assertEqual(dash.data['assigned_projects'][0]['skills'], ['React.js', 'Django', 'PostgreSQL'])
+        self.assertEqual(dash.data['assigned_projects'][0]['progress'], 50)
+        self.assertEqual(dash.data['assigned_projects'][0]['contract_status'], 'Active')
+        notif_titles = [n['title'] for n in dash.data['notifications']]
+        self.assertIn('Alpha Update', notif_titles)
+        self.assertNotIn('Unassigned Alert', notif_titles)
+
+        # Team endpoint for Project Alpha returns Client + fl_hired, NEVER fl_unrelated
+        team_res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/team/')
+        self.assertEqual(team_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(team_res.data['client']['user_id'], 'client_stage3')
+        self.assertEqual(team_res.data['client']['company'], 'Northstar Labs')
+        fl_usernames = [f['user_id'] for f in team_res.data['freelancers']]
+        self.assertEqual(fl_usernames, ['fl_hired'])
+        self.assertEqual(team_res.data['freelancers'][0]['contract_status'], 'Active')
+
+        # Activities endpoint returns milestones, tasks, contracts, and notifications strictly for Project Alpha
+        act_res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/activities/')
+        self.assertEqual(act_res.status_code, status.HTTP_200_OK)
+        act_titles = ' | '.join(a['title'] for a in act_res.data['activities'])
+        self.assertIn('API Foundation', act_titles)
+        self.assertIn('Build Project APIs', act_titles)
+        self.assertNotIn('Beta Secret Task', act_titles)
+
+        # sm1 CANNOT access Project Beta team, activities, or details -> 403 Forbidden
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_b.id}/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_b.id}/team/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_b.id}/activities/').status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_project_communication_isolation_and_authorization(self):
+        # Assign Project Beta ALSO to sm1 only for checking cross-project message isolation, or keep Beta on sm2:
+        # First create an unrelated message on Project Beta between sm2 and client_user
+        Message.objects.create(
+            sender=self.sm2,
+            receiver=self.client_user,
+            project=self.proj_b,
+            content='Secret Beta Message',
+        )
+        # Also create a generic Phase 1 Client<->Freelancer message on another context (project=None)
+        Message.objects.create(
+            sender=self.client_user,
+            receiver=self.fl_hired,
+            content='Phase 1 direct message',
+        )
+
+        sm1_tok = self._login('sm_stage3_one', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm1_tok}')
+
+        # Send message from sm1 to hired freelancer on Project Alpha
+        send_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/messages/',
+            {'receiver_id': self.fl_hired.id, 'content': 'Please share API status update.'},
+            format='json',
+        )
+        self.assertEqual(send_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(send_res.data['data']['project_id'], self.proj_a.id)
+        self.assertEqual(send_res.data['data']['sender'], 'sm_stage3_one')
+
+        # Send message from sm1 to Client on Project Alpha
+        send_client_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/messages/',
+            {'receiver_id': self.client_user.id, 'content': 'Sprint tracking aligned with milestone 2.'},
+            format='json',
+        )
+        self.assertEqual(send_client_res.status_code, status.HTTP_201_CREATED)
+
+        # GET Project Alpha messages returns only Project Alpha SM messages (no Beta or Phase 1 unrelated msgs)
+        get_res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/messages/')
+        self.assertEqual(get_res.status_code, status.HTTP_200_OK)
+        contents = [m['content'] for m in get_res.data['messages']]
+        self.assertEqual(len(contents), 2)
+        self.assertNotIn('Secret Beta Message', contents)
+        self.assertNotIn('Phase 1 direct message', contents)
+
+        # sm1 CANNOT message an unrelated freelancer on Project Alpha -> 403 Forbidden
+        non_member_send = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/messages/',
+            {'receiver_id': self.fl_unrelated.id, 'content': 'Unauthorized ping'},
+            format='json',
+        )
+        self.assertEqual(non_member_send.status_code, status.HTTP_403_FORBIDDEN)
+
+        # sm1 CANNOT view or send messages on Project Beta -> 403 Forbidden
+        self.assertEqual(
+            self.client.get(f'/api/scrum-master/projects/{self.proj_b.id}/messages/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                f'/api/scrum-master/projects/{self.proj_b.id}/messages/',
+                {'receiver_id': self.client_user.id, 'content': 'Unauthorized project chat'},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # sm1 CANNOT spoof another user on legacy /api/messages/send/ -> 403 Forbidden
+        spoof_res = self.client.post(
+            '/api/messages/send/',
+            {'sender': 'client_stage3', 'receiver': 'fl_unrelated', 'content': 'Spoofed'},
+            format='json',
+        )
+        self.assertEqual(spoof_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin releases sm1 from Project Alpha -> sm1 immediately loses all access -> 403 Forbidden
+        admin_tok = self._login('admin_stage3', 'Password123!', 'admin')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {admin_tok}')
+        self.assertEqual(
+            self.client.post(f'/api/admin/projects/{self.proj_a.id}/release-scrum-master/').status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm1_tok}')
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/team/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/activities/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/messages/').status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_client_freelancer_communication_regression_and_role_guards(self):
+        # Client <-> Freelancer legacy messaging flow continues working
+        self.client.credentials()
+        cf_send = self.client.post(
+            '/api/messages/send/',
+            {'sender': 'client_stage3', 'receiver': 'fl_hired', 'content': 'Client checking milestone 2'},
+            format='json',
+        )
+        self.assertEqual(cf_send.status_code, status.HTTP_201_CREATED)
+
+        cf_get = self.client.get('/api/messages/?user_id=fl_hired&other_user=client_stage3')
+        self.assertEqual(cf_get.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(m['text'] == 'Client checking milestone 2' for m in cf_get.data['messages']))
+
+        mark_res = self.client.post(
+            '/api/messages/mark-read/',
+            {'user_id': 'fl_hired', 'sender': 'client_stage3'},
+            format='json',
+        )
+        self.assertEqual(mark_res.status_code, status.HTTP_200_OK)
+
+        # Client replying to assigned Scrum Master links cleanly to Project Alpha
+        sm_reply = self.client.post(
+            '/api/messages/send/',
+            {'sender': 'client_stage3', 'receiver': 'sm_stage3_one', 'content': 'Reply from client to SM'},
+            format='json',
+        )
+        self.assertEqual(sm_reply.status_code, status.HTTP_201_CREATED)
+
+        sm1_tok = self._login('sm_stage3_one', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm1_tok}')
+        sm_msgs = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/messages/')
+        self.assertEqual(sm_msgs.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(m['content'] == 'Reply from client to SM' for m in sm_msgs.data['messages']))
+
+        # Client, Freelancer, and Admin cannot access Scrum Master Stage 3 endpoints -> 403
+        for uname, pw, rname in [
+            ('client_stage3', 'ClientPass123!', 'client'),
+            ('fl_hired', 'FreelancerPass123!', 'freelancer'),
+            ('admin_stage3', 'Password123!', 'admin'),
+        ]:
+            self.client.credentials()
+            tok = self._login(uname, pw, rname)
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {tok}')
+            self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/team/').status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/activities/').status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/messages/').status_code, status.HTTP_403_FORBIDDEN)

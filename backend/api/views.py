@@ -3451,22 +3451,35 @@ def sprint_tasks_api(request, pk=None):
 
 
 @api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([AllowAny])
 def get_messages_api(request):
     """
-    GET: Retrieve conversations and message thread for authenticated user (client or freelancer).
+    GET: Retrieve conversations and message thread for user (client, freelancer, or scrum master).
     Supports ?user_id=... and optional ?other_user=...
     """
     from .models import Message, User, Contract, Proposal, Project
     user_query = request.GET.get('user_id') or request.GET.get('client_id') or request.GET.get('freelancer_id')
     other_query = request.GET.get('other_user') or request.GET.get('with')
 
-    if not user_query:
-        return Response({"conversations": [], "messages": [], "unreadTotal": 0}, status=status.HTTP_200_OK)
+    # If authenticated as Scrum Master via SignedBearerAuthentication, enforce DB identity & project scoping
+    if request.user and getattr(request.user, 'is_authenticated', False) and get_user_role(request.user) == 'scrum_master':
+        if user_query:
+            requested_user = resolve_user_account(user_query)
+            if not requested_user or requested_user.id != request.user.id:
+                return Response(
+                    {"error": "Scrum Masters cannot view another user's messages."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        current_user = request.user
+    else:
+        if not user_query:
+            return Response({"conversations": [], "messages": [], "unreadTotal": 0}, status=status.HTTP_200_OK)
 
-    # 1. Resolve primary user
-    current_user = resolve_user_account(user_query)
-    if not current_user:
-        return Response({"conversations": [], "messages": [], "unreadTotal": 0}, status=status.HTTP_200_OK)
+        # 1. Resolve primary user
+        current_user = resolve_user_account(user_query)
+        if not current_user:
+            return Response({"conversations": [], "messages": [], "unreadTotal": 0}, status=status.HTTP_200_OK)
 
     # 2. Get all relevant counterpart users (contractors, applicants, existing message senders/receivers)
     counterpart_users = set()
@@ -3478,9 +3491,23 @@ def get_messages_api(request):
         if other and other != current_user:
             counterpart_users.add(other)
 
-    is_client = (hasattr(current_user, 'profile') and current_user.profile.role == 'client') or current_user.username in ['abhi', 'user1']
+    current_role = get_user_role(current_user)
+    is_client = (current_role == 'client') or current_user.username in ['abhi', 'user1']
 
-    if is_client:
+    if current_role == 'scrum_master':
+        active_assignments = ScrumAssignment.objects.filter(
+            scrum_master=current_user, released_at__isnull=True
+        ).select_related('project', 'project__client')
+        for a in active_assignments:
+            if a.project and a.project.client and a.project.client != current_user:
+                counterpart_users.add(a.project.client)
+            for c in Contract.objects.filter(
+                Q(project=a.project) | Q(project_name__iexact=a.project.title)
+            ).exclude(status__in=['Cancelled', 'Archived', 'Terminated']):
+                fl = c.freelancer or resolve_user_account(c.freelancer_id_str)
+                if fl and fl != current_user:
+                    counterpart_users.add(fl)
+    elif is_client:
         contracts_as_client = Contract.objects.filter(
             Q(client=current_user) | 
             Q(client_id_str__iexact=current_user.username)
@@ -3531,14 +3558,31 @@ def get_messages_api(request):
              Q(client_id_str__iexact=cp.username, freelancer_id_str__iexact=current_user.username))
         ).order_by('-created_at').first()
 
-        proj_name = contract.project_name if contract else None
+        linked_proj_id = (
+            last_msg.project_id
+            if (last_msg and last_msg.project_id)
+            else (contract.project_id if contract and contract.project_id else None)
+        )
+        proj_name = last_msg.project.title if (last_msg and last_msg.project) else (contract.project_name if contract else None)
         if not proj_name:
             proj = Project.objects.filter(client=current_user if is_client else cp).first()
-            if proj: proj_name = proj.title
+            if proj:
+                proj_name = proj.title
+                if not linked_proj_id:
+                    linked_proj_id = proj.id
 
-        cp_is_fl = hasattr(cp, 'freelancer_profile') or (hasattr(cp, 'profile') and cp.profile.role == 'freelancer')
-        cp_role = 'Freelancer' if cp_is_fl else 'Client'
-        cp_title = getattr(getattr(cp, 'freelancer_profile', None), 'title', 'Senior Specialist') if cp_is_fl else 'Client Workspace'
+        cp_prof_role = getattr(getattr(cp, 'profile', None), 'role', '') or ''
+        cp_is_sm = cp_prof_role.strip().lower() == 'scrum_master'
+        cp_is_fl = (not cp_is_sm) and (hasattr(cp, 'freelancer_profile') or cp_prof_role.strip().lower() == 'freelancer')
+        if cp_is_sm:
+            cp_role = 'Scrum Master'
+            cp_title = 'Assigned Scrum Master'
+        elif cp_is_fl:
+            cp_role = 'Freelancer'
+            cp_title = getattr(getattr(cp, 'freelancer_profile', None), 'title', 'Senior Specialist')
+        else:
+            cp_role = 'Client'
+            cp_title = 'Client Workspace'
 
         cp_initials = (cp.first_name[0] + cp.last_name[0]).upper() if cp.first_name and cp.last_name else cp.username[:2].upper()
 
@@ -3555,6 +3599,7 @@ def get_messages_api(request):
             "lastMessage": last_msg.content if last_msg else "Click to start conversation...",
             "lastMessageTime": time_str,
             "unreadCount": unread_count,
+            "projectId": linked_proj_id,
             "projectTitle": proj_name or "Active Workspace",
             "contractId": contract.contract_id if contract else "FMCT-2024-0156",
             "online": True
@@ -3599,28 +3644,78 @@ def get_messages_api(request):
 
 
 @api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([AllowAny])
 def send_message_api(request):
     """
-    POST: Send a message from authenticated user to recipient user, creating DB record and notification.
+    POST: Send a message from user to recipient user, creating DB record and notification.
+    Enforces server-side ScrumAssignment authorization when authenticated as a Scrum Master.
     """
     from .models import Message, User, Notification
-    data = request.data
+    data = request.data or {}
     sender_query = data.get('sender') or data.get('sender_id') or data.get('user_id')
     receiver_query = data.get('receiver') or data.get('receiver_id') or data.get('recipient') or data.get('recipient_id')
     content = (data.get('content') or data.get('text') or '').strip()
+    project_param = data.get('project_id') or data.get('project')
 
-    if not sender_query or not receiver_query or not content:
+    # If request is authenticated as Scrum Master, verify sender identity & active project membership
+    is_sm_auth = bool(
+        request.user
+        and getattr(request.user, 'is_authenticated', False)
+        and get_user_role(request.user) == 'scrum_master'
+    )
+    if is_sm_auth:
+        sender_user = request.user
+        if sender_query:
+            claimed = resolve_user_account(sender_query)
+            if not claimed or claimed.id != request.user.id:
+                return Response(
+                    {"error": "Cannot send messages on behalf of another user."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+    else:
+        if not sender_query or not receiver_query or not content:
+            return Response({"error": "Sender, receiver, and content text are required."}, status=status.HTTP_400_BAD_REQUEST)
+        sender_user = resolve_user_account(sender_query)
+
+    if not receiver_query or not content:
         return Response({"error": "Sender, receiver, and content text are required."}, status=status.HTTP_400_BAD_REQUEST)
 
-    sender_user = resolve_user_account(sender_query)
     receiver_user = resolve_user_account(receiver_query)
 
     if not sender_user or not receiver_user:
         return Response({"error": f"Invalid sender '{sender_query}' or receiver '{receiver_query}'."}, status=status.HTTP_400_BAD_REQUEST)
 
+    linked_proj = _resolve_project_param(project_param) if project_param else None
+    if is_sm_auth:
+        if not linked_proj:
+            return Response(
+                {"error": "Scrum Masters must specify an actively assigned project_id when sending messages."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not get_active_scrum_assignment(sender_user, linked_proj):
+            return Response(
+                {"error": "You are not actively assigned as Scrum Master for this project."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not _is_user_project_member(linked_proj, receiver_user):
+            return Response(
+                {"error": "Recipient is not an authorized team member of this project."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+    elif linked_proj is None and get_user_role(receiver_user) == 'scrum_master':
+        # If Client/Freelancer replies to an assigned Scrum Master without project_id, associate the matching active assignment
+        for a in ScrumAssignment.objects.filter(
+            scrum_master=receiver_user, released_at__isnull=True
+        ).select_related('project').order_by('-assigned_at'):
+            if _is_user_project_member(a.project, sender_user):
+                linked_proj = a.project
+                break
+
     msg = Message.objects.create(
         sender=sender_user,
         receiver=receiver_user,
+        project=linked_proj,
         content=content
     )
 
@@ -3633,6 +3728,8 @@ def send_message_api(request):
         message=f"{sender_display}: \"{content[:100]}\"",
         source_id=str(msg.id),
         event_key=f"{receiver_user.id}:MESSAGE:{msg.id}",
+        project_id=str(linked_proj.id) if linked_proj else '',
+        project_name=linked_proj.title if linked_proj else '',
         related_user_id=str(sender_user.id),
         related_user_name=sender_display
     )
@@ -8055,22 +8152,344 @@ def _serialize_scrum_assignment(assignment):
     }
 
 
+def _get_project_contracts(proj):
+    """Return Contract queryset associated with `proj` (by FK or project_name match)."""
+    return (
+        Contract.objects.filter(Q(project=proj) | Q(project_name__iexact=proj.title))
+        .select_related('client', 'client__profile', 'freelancer', 'freelancer__profile')
+        .order_by('-created_at')
+    )
+
+
+def _get_project_team_members(proj, contracts=None):
+    """Return real Client, hired Freelancers, contract summaries, and allowed team recipients for `proj`."""
+    if contracts is None:
+        contracts = list(_get_project_contracts(proj))
+
+    client_user = proj.client
+    client_prof = getattr(client_user, 'profile', None) if client_user else None
+    client_name = (
+        (f"{client_user.first_name} {client_user.last_name}".strip() or client_user.username)
+        if client_user
+        else 'Client'
+    )
+    client_data = None
+    if client_user:
+        client_data = {
+            "id": client_user.id,
+            "user_id": client_user.username,
+            "name": client_name,
+            "email": client_user.email,
+            "phone": (client_prof.phone if client_prof else '') or '',
+            "company": (client_prof.company_name if client_prof else '') or '',
+            "bio": (client_prof.bio if client_prof else '') or '',
+            "avatar_url": (client_prof.avatar_url if client_prof else '') or '',
+            "role": "Client",
+            "verified": bool(client_prof and client_prof.verified),
+            "joined": format_ist_date(client_user.date_joined) if client_user.date_joined else '',
+        }
+
+    freelancers_list = []
+    contract_summaries = []
+    seen_fl_keys = set()
+    team_user_ids = set()
+    recipients = []
+
+    if client_user:
+        team_user_ids.add(client_user.id)
+        recipients.append({
+            "id": client_user.id,
+            "user_id": client_user.username,
+            "name": client_name,
+            "email": client_user.email,
+            "role": "Client",
+            "subtitle": (client_prof.company_name if client_prof and client_prof.company_name else "Project Client"),
+            "avatar_url": (client_prof.avatar_url if client_prof else '') or '',
+        })
+
+    excluded_contract_statuses = {'cancelled', 'archived', 'terminated'}
+    for c in contracts:
+        fl_user = c.freelancer or (resolve_user_account(c.freelancer_id_str) if c.freelancer_id_str else None)
+        fl_name = (
+            (f"{fl_user.first_name} {fl_user.last_name}".strip() or fl_user.username)
+            if fl_user
+            else (c.freelancer_name or c.freelancer_id_str or 'Freelancer')
+        )
+        contract_summaries.append({
+            "id": c.id,
+            "contract_id": c.contract_id or f"CONTRACT-{c.id}",
+            "status": c.status,
+            "freelancer_id": fl_user.id if fl_user else None,
+            "freelancer_name": fl_name,
+            "agreed_amount": c.agreed_amount,
+            "payment_type": c.payment_type,
+            "start_date": c.start_date,
+            "end_date": c.end_date,
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+            "created_at_display": format_ist_date(c.created_at) if c.created_at else '',
+        })
+
+        c_status_clean = (c.status or '').strip().lower()
+        if c_status_clean in excluded_contract_statuses:
+            continue
+
+        dedup_key = fl_user.id if fl_user else (c.freelancer_id_str or fl_name).lower()
+        if dedup_key in seen_fl_keys:
+            continue
+        seen_fl_keys.add(dedup_key)
+
+        fl_prof = getattr(fl_user, 'profile', None) if fl_user else None
+        fl_fp = getattr(fl_user, 'freelancer_profile', None) if fl_user else None
+        fl_skills = [
+            s.strip() for s in str(getattr(fl_fp, 'skills_list', '') or '').split(',') if s.strip()
+        ]
+        fl_avatar = (
+            (fl_prof.avatar_url if fl_prof and fl_prof.avatar_url else '')
+            or (fl_fp.avatar_url if fl_fp and fl_fp.avatar_url else '')
+        )
+
+        freelancers_list.append({
+            "id": fl_user.id if fl_user else None,
+            "user_id": fl_user.username if fl_user else c.freelancer_id_str,
+            "name": fl_name,
+            "email": fl_user.email if fl_user else '',
+            "role": "Freelancer",
+            "title": (fl_fp.title if fl_fp else '') or 'Freelance Specialist',
+            "headline": (fl_fp.headline if fl_fp else '') or '',
+            "location": (fl_fp.location if fl_fp else '') or '',
+            "skills": fl_skills,
+            "availability_status": (fl_fp.availability_status if fl_fp else '') or '',
+            "years_experience": (fl_fp.years_experience if fl_fp else '') or '',
+            "rating": float(fl_fp.rating) if fl_fp and fl_fp.rating is not None else 0.0,
+            "verified": bool((fl_prof and fl_prof.verified) or (fl_fp and fl_fp.verified)),
+            "avatar_url": fl_avatar,
+            "contract_id": c.contract_id or f"CONTRACT-{c.id}",
+            "contract_status": c.status,
+            "agreed_amount": c.agreed_amount,
+            "start_date": c.start_date,
+            "end_date": c.end_date,
+        })
+
+        if fl_user and fl_user.id not in team_user_ids:
+            team_user_ids.add(fl_user.id)
+            recipients.append({
+                "id": fl_user.id,
+                "user_id": fl_user.username,
+                "name": fl_name,
+                "email": fl_user.email,
+                "role": "Freelancer",
+                "subtitle": ((fl_fp.title if fl_fp and fl_fp.title else "Hired Freelancer") + f" • {c.status}"),
+                "avatar_url": fl_avatar,
+                "contract_status": c.status,
+            })
+
+    return {
+        "client": client_data,
+        "freelancers": freelancers_list,
+        "contracts": contract_summaries,
+        "communication_recipients": recipients,
+        "team_user_ids": team_user_ids,
+    }
+
+
+def _is_user_project_member(proj, target_user):
+    """Return True if `target_user` is the project's Client or a hired Freelancer on a valid Contract."""
+    if not proj or not target_user:
+        return False
+    if proj.client_id and proj.client_id == target_user.id:
+        return True
+    team = _get_project_team_members(proj)
+    return target_user.id in team['team_user_ids']
+
+
+def _get_project_activities(proj, assignment, contracts=None, viewer_user=None):
+    """Aggregate real timestamped project, team, milestone, task, and notification updates from DB."""
+    if contracts is None:
+        contracts = list(_get_project_contracts(proj))
+
+    events = []
+
+    if proj.created_at:
+        events.append({
+            "id": f"proj_created_{proj.id}",
+            "category": "project",
+            "title": f"Project Status: {proj.status}",
+            "description": f"Project '{proj.title}' created ({proj.approval_status} • {proj.status}).",
+            "status_badge": proj.status,
+            "project_id": proj.id,
+            "project_title": proj.title,
+            "timestamp": proj.created_at.isoformat(),
+            "timestamp_display": format_ist_datetime(proj.created_at),
+        })
+
+    if assignment and assignment.assigned_at:
+        sm_user = assignment.scrum_master
+        sm_name = f"{sm_user.first_name} {sm_user.last_name}".strip() or sm_user.username
+        events.append({
+            "id": f"scrum_assign_{assignment.id}",
+            "category": "team",
+            "title": "Scrum Master Assigned",
+            "description": f"{sm_name} assigned as Scrum Master for '{proj.title}'.",
+            "status_badge": "Active" if assignment.is_active else "Released",
+            "project_id": proj.id,
+            "project_title": proj.title,
+            "timestamp": assignment.assigned_at.isoformat(),
+            "timestamp_display": format_ist_datetime(assignment.assigned_at),
+        })
+
+    for c in contracts:
+        fl_user = c.freelancer
+        fl_name = (
+            (f"{fl_user.first_name} {fl_user.last_name}".strip() or fl_user.username)
+            if fl_user
+            else (c.freelancer_name or c.freelancer_id_str or 'Freelancer')
+        )
+        c_dt = c.updated_at or c.created_at
+        if c_dt:
+            events.append({
+                "id": f"contract_{c.id}",
+                "category": "team",
+                "title": f"Team Contract {c.status}",
+                "description": f"Contract {c.contract_id or c.id} with {fl_name} ({c.agreed_amount}).",
+                "status_badge": c.status,
+                "project_id": proj.id,
+                "project_title": proj.title,
+                "timestamp": c_dt.isoformat(),
+                "timestamp_display": format_ist_datetime(c_dt),
+            })
+
+    milestones = []
+    if contracts:
+        milestones = list(
+            ContractMilestone.objects.filter(contract__in=contracts)
+            .select_related('contract')
+            .order_by('-updated_at', 'milestone_number')
+        )
+        for m in milestones:
+            m_dt = m.updated_at or m.created_at
+            if m_dt:
+                events.append({
+                    "id": f"milestone_{m.id}",
+                    "category": "milestone",
+                    "title": f"Milestone #{m.milestone_number}: {m.title}",
+                    "description": f"Milestone status is '{m.status}' ({m.amount}).",
+                    "status_badge": m.status,
+                    "project_id": proj.id,
+                    "project_title": proj.title,
+                    "timestamp": m_dt.isoformat(),
+                    "timestamp_display": format_ist_datetime(m_dt),
+                })
+
+    tasks = list(
+        SprintTask.objects.filter(project=proj)
+        .select_related('assignee')
+        .order_by('-updated_at')
+    )
+    for t in tasks:
+        t_dt = t.updated_at or t.created_at
+        if t_dt:
+            assignee_label = ''
+            if t.assignee:
+                assignee_name = f"{t.assignee.first_name} {t.assignee.last_name}".strip() or t.assignee.username
+                assignee_label = f" • Assigned to {assignee_name}"
+            events.append({
+                "id": f"task_{t.id}",
+                "category": "task",
+                "title": f"Task Update: {t.title}",
+                "description": f"Status '{t.status}' ({t.get_progress_percentage()}%){assignee_label}.",
+                "status_badge": t.status,
+                "project_id": proj.id,
+                "project_title": proj.title,
+                "timestamp": t_dt.isoformat(),
+                "timestamp_display": format_ist_datetime(t_dt),
+            })
+
+    project_notifs = []
+    if viewer_user:
+        notifs_qs = Notification.objects.filter(
+            user=viewer_user
+        ).filter(
+            Q(project_id=str(proj.id))
+            | Q(project_id=f"proj_{proj.id}")
+            | Q(project_name__iexact=proj.title)
+        ).order_by('-created_at')[:25]
+        for n in notifs_qs:
+            project_notifs.append({
+                "id": n.id,
+                "type": n.notification_type,
+                "title": n.title,
+                "message": n.message,
+                "is_read": n.is_read,
+                "project_id": n.project_id,
+                "project_name": n.project_name,
+                "related_user_name": n.related_user_name,
+                "created_at": n.created_at.isoformat() if n.created_at else None,
+                "created_at_display": format_ist_datetime(n.created_at) if n.created_at else '',
+            })
+            if n.created_at:
+                events.append({
+                    "id": f"notif_{n.id}",
+                    "category": "notification",
+                    "title": n.title,
+                    "description": n.message,
+                    "status_badge": "Unread" if not n.is_read else "Read",
+                    "project_id": proj.id,
+                    "project_title": proj.title,
+                    "timestamp": n.created_at.isoformat(),
+                    "timestamp_display": format_ist_datetime(n.created_at),
+                })
+
+    events.sort(key=lambda e: e.get('timestamp') or '', reverse=True)
+
+    return {
+        "activities": events,
+        "notifications": project_notifs,
+        "summary": {
+            "total_activities": len(events),
+            "contracts_count": len(contracts),
+            "milestones_count": len(milestones),
+            "tasks_count": len(tasks),
+            "notifications_count": len(project_notifs),
+        },
+    }
+
+
 def _serialize_assigned_project(proj, assignment):
     """Serialize an assigned Project for the Scrum Master dashboard and project views."""
-    client = proj.client
-    client_prof = getattr(client, 'profile', None) if client else None
-    client_name = (f"{client.first_name} {client.last_name}".strip() or client.username) if client else 'Client'
+    contracts = list(_get_project_contracts(proj))
+    team = _get_project_team_members(proj, contracts)
+    client_data = team['client']
+    client_name = client_data['name'] if client_data else 'Client'
+    client_email = client_data['email'] if client_data else ''
     effective_budget = _resolve_effective_project_budget(proj)
 
-    try:
-        skills_list = proj.skills_required if isinstance(proj.skills_required, list) else []
-    except Exception:
-        skills_list = []
+    raw_skills = proj.skills_required
+    if isinstance(raw_skills, list):
+        skills_list = [str(s).strip() for s in raw_skills if str(s).strip()]
+    else:
+        skills_list = [s.strip() for s in str(raw_skills or '').split(',') if s.strip()]
 
     try:
         progress = proj.get_progress_percentage()
     except Exception:
         progress = 0
+
+    non_cancelled_contracts = [
+        c for c in contracts
+        if (c.status or '').strip().lower() not in ('cancelled', 'archived', 'terminated')
+    ]
+    latest_contract = non_cancelled_contracts[0] if non_cancelled_contracts else (contracts[0] if contracts else None)
+
+    milestones_qs = ContractMilestone.objects.filter(contract__in=contracts) if contracts else ContractMilestone.objects.none()
+    ms_total = milestones_qs.count()
+    ms_completed = sum(
+        1 for m in milestones_qs
+        if (m.status or '').strip().lower() in ('paid', 'approved', 'completed')
+    )
+
+    tasks_qs = SprintTask.objects.filter(project=proj)
+    tasks_total = tasks_qs.count()
+    tasks_done = tasks_qs.filter(status__iexact='Done').count()
 
     return {
         "id": proj.id,
@@ -8090,15 +8509,26 @@ def _serialize_assigned_project(proj, assignment):
         "assigned_at_display": format_ist_datetime(assignment.assigned_at) if assignment.assigned_at else '',
         "created_at": proj.created_at.isoformat() if proj.created_at else None,
         "created_at_display": format_ist_date(proj.created_at) if proj.created_at else '',
-        "client": {
-            "id": client.id if client else None,
-            "user_id": client.username if client else '',
+        "client": client_data or {
+            "id": None,
+            "user_id": '',
             "name": client_name,
-            "email": client.email if client else '',
-            "company": (client_prof.company_name if client_prof and hasattr(client_prof, 'company_name') else '') or '',
+            "email": client_email,
+            "company": '',
         },
         "client_name": client_name,
-        "client_email": client.email if client else '',
+        "client_email": client_email,
+        "team_count": len(team['team_user_ids']),
+        "hired_freelancers_count": len(team['freelancers']),
+        "contract_status": latest_contract.status if latest_contract else 'No Contract Yet',
+        "milestones_summary": {
+            "total": ms_total,
+            "completed": ms_completed,
+        },
+        "tasks_summary": {
+            "total": tasks_total,
+            "done": tasks_done,
+        },
     }
 
 
@@ -8434,25 +8864,80 @@ def admin_scrum_assignments_list_api(request):
 @authentication_classes([SignedBearerAuthentication, SessionAuthentication])
 @permission_classes([IsAuthenticated, IsScrumMasterRole])
 def scrum_master_dashboard_api(request):
-    """Scrum Master-only: Return authenticated Scrum Master account details, real counts, and assigned projects."""
+    """Scrum Master-only: Return authenticated Scrum Master account details, real counts, assigned projects, and activities."""
     sm_user = User.objects.select_related('profile').get(id=request.user.id)
     sm_data = _serialize_scrum_master(sm_user)
-    unread_notifs = Notification.objects.filter(user=sm_user, is_read=False).count()
 
     active_assignments = list(
         ScrumAssignment.objects.filter(scrum_master=sm_user, released_at__isnull=True)
         .select_related('project', 'project__client', 'project__client__profile', 'project__category')
         .order_by('-assigned_at')
     )
-    assigned_projects = [_serialize_assigned_project(a.project, a) for a in active_assignments]
+
+    assigned_projects = []
+    assigned_project_ids = []
+    recent_activities = []
+    distinct_member_ids = set()
+    active_contracts_count = 0
+
+    for a in active_assignments:
+        proj = a.project
+        assigned_project_ids.append(proj.id)
+        contracts = list(_get_project_contracts(proj))
+        active_contracts_count += sum(
+            1 for c in contracts if (c.status or '').strip().lower() == 'active'
+        )
+        team = _get_project_team_members(proj, contracts)
+        distinct_member_ids.update(team['team_user_ids'])
+        assigned_projects.append(_serialize_assigned_project(proj, a))
+
+        act_bundle = _get_project_activities(proj, a, contracts, viewer_user=sm_user)
+        recent_activities.extend(act_bundle['activities'])
+
+    recent_activities.sort(key=lambda e: e.get('timestamp') or '', reverse=True)
+    recent_activities = recent_activities[:25]
+
+    assigned_id_strs = {str(pid) for pid in assigned_project_ids} | {f"proj_{pid}" for pid in assigned_project_ids}
+    sm_notifications_qs = Notification.objects.filter(user=sm_user).order_by('-created_at')
+    filtered_notifs = []
+    for n in sm_notifications_qs:
+        # Exclude notifications belonging to released/unassigned projects
+        if n.project_id and n.project_id not in assigned_id_strs:
+            continue
+        filtered_notifs.append(n)
+    unread_notifs = sum(1 for n in filtered_notifs if not n.is_read)
+
+    unread_messages_count = Message.objects.filter(
+        project_id__in=assigned_project_ids,
+        receiver=sm_user,
+        is_read=False,
+    ).count() if assigned_project_ids else 0
 
     return Response({
         "account": sm_data,
         "metrics": {
             "assigned_projects_count": len(assigned_projects),
             "unread_notifications_count": unread_notifs,
+            "total_team_members_count": len(distinct_member_ids),
+            "active_contracts_count": active_contracts_count,
+            "unread_messages_count": unread_messages_count,
         },
         "assigned_projects": assigned_projects,
+        "recent_activities": recent_activities,
+        "notifications": [
+            {
+                "id": n.id,
+                "type": n.notification_type,
+                "title": n.title,
+                "message": n.message,
+                "is_read": n.is_read,
+                "project_id": n.project_id,
+                "project_name": n.project_name,
+                "created_at": n.created_at.isoformat() if n.created_at else None,
+                "created_at_display": format_ist_datetime(n.created_at) if n.created_at else '',
+            }
+            for n in filtered_notifs[:20]
+        ],
     }, status=status.HTTP_200_OK)
 
 
@@ -8494,7 +8979,7 @@ def scrum_master_projects_api(request):
 @authentication_classes([SignedBearerAuthentication, SessionAuthentication])
 @permission_classes([IsAuthenticated, IsScrumMasterRole])
 def scrum_master_project_detail_api(request, project_id):
-    """Scrum Master-only: Fetch single project details strictly when actively assigned to request.user."""
+    """Scrum Master-only: Fetch single assigned project details, team members, and activities."""
     proj = _resolve_project_param(project_id)
     if not proj:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
@@ -8506,6 +8991,262 @@ def scrum_master_project_detail_api(request, project_id):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    contracts = list(_get_project_contracts(proj))
+    team = _get_project_team_members(proj, contracts)
+    act_bundle = _get_project_activities(proj, assignment, contracts, viewer_user=request.user)
+    unread_messages = Message.objects.filter(
+        project=proj, receiver=request.user, is_read=False
+    ).count()
+
     return Response({
         "project": _serialize_assigned_project(proj, assignment),
+        "team": {
+            "client": team['client'],
+            "freelancers": team['freelancers'],
+            "contracts": team['contracts'],
+            "communication_recipients": team['communication_recipients'],
+        },
+        "activities": act_bundle['activities'],
+        "notifications": act_bundle['notifications'],
+        "activity_summary": act_bundle['summary'],
+        "unread_messages_count": unread_messages,
     }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_project_team_api(request, project_id):
+    """Scrum Master-only: Return Client, hired Freelancers, and contract statuses for an assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    team = _get_project_team_members(proj)
+    return Response({
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "client": team['client'],
+        "freelancers": team['freelancers'],
+        "contracts": team['contracts'],
+        "communication_recipients": team['communication_recipients'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_project_activities_api(request, project_id):
+    """Scrum Master-only: Return real DB activities and notifications for an actively assigned project."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    act_bundle = _get_project_activities(proj, assignment, viewer_user=request.user)
+    return Response({
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "activities": act_bundle['activities'],
+        "notifications": act_bundle['notifications'],
+        "summary": act_bundle['summary'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_project_messages_api(request, project_id):
+    """Scrum Master-only: View and send project-scoped messages exclusively with assigned project team members."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    team = _get_project_team_members(proj)
+    allowed_ids = team['team_user_ids']
+    recipients_out = []
+    for r in team['communication_recipients']:
+        unread_for_r = Message.objects.filter(
+            project=proj, sender_id=r['id'], receiver=request.user, is_read=False
+        ).count()
+        recipients_out.append({**r, "unread_count": unread_for_r})
+
+    if request.method == 'GET':
+        recipient_filter_raw = (
+            request.GET.get('recipient_id')
+            or request.GET.get('other_user')
+            or ''
+        ).strip()
+        target_user = None
+        if recipient_filter_raw:
+            if recipient_filter_raw.isdigit():
+                target_user = User.objects.filter(id=int(recipient_filter_raw)).first()
+            else:
+                target_user = resolve_user_account(recipient_filter_raw)
+            if not target_user or target_user.id not in allowed_ids:
+                return Response(
+                    {"error": "Selected user is not a member of this project."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        msgs_qs = (
+            Message.objects.filter(project=proj)
+            .filter(Q(sender=request.user) | Q(receiver=request.user))
+            .filter(Q(sender_id__in=allowed_ids) | Q(receiver_id__in=allowed_ids))
+            .select_related('sender', 'sender__profile', 'receiver', 'receiver__profile')
+            .order_by('timestamp')
+        )
+        if target_user:
+            msgs_qs = msgs_qs.filter(
+                Q(sender=request.user, receiver=target_user)
+                | Q(sender=target_user, receiver=request.user)
+            )
+
+        messages_out = []
+        for m in msgs_qs:
+            # Guard against messages whose counterparty is not on this project's team
+            counterparty_id = m.receiver_id if m.sender_id == request.user.id else m.sender_id
+            if counterparty_id not in allowed_ids:
+                continue
+            messages_out.append({
+                "id": m.id,
+                "project_id": proj.id,
+                "sender_id": m.sender_id,
+                "sender": m.sender.username,
+                "sender_name": f"{m.sender.first_name} {m.sender.last_name}".strip() or m.sender.username,
+                "sender_role": get_user_role(m.sender),
+                "receiver_id": m.receiver_id,
+                "receiver": m.receiver.username,
+                "receiver_name": f"{m.receiver.first_name} {m.receiver.last_name}".strip() or m.receiver.username,
+                "receiver_role": get_user_role(m.receiver),
+                "content": m.content,
+                "timestamp": m.timestamp.isoformat() if m.timestamp else None,
+                "timestamp_display": localtime(m.timestamp).strftime("%I:%M %p").lstrip("0") if m.timestamp else '',
+                "date_display": localtime(m.timestamp).strftime("%b %d, %Y") if m.timestamp else '',
+                "is_mine": m.sender_id == request.user.id,
+                "is_read": m.is_read,
+            })
+
+        return Response({
+            "project_id": proj.id,
+            "project_title": proj.title,
+            "recipients": recipients_out,
+            "messages": messages_out,
+            "unread_count": sum(r['unread_count'] for r in recipients_out),
+        }, status=status.HTTP_200_OK)
+
+    # POST: Send project-scoped message strictly as authenticated request.user
+    data = request.data or {}
+    receiver_raw = data.get('receiver_id') or data.get('recipient_id') or data.get('receiver') or ''
+    content = (data.get('content') or data.get('text') or '').strip()
+
+    if not receiver_raw:
+        return Response({"error": "Recipient is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not content:
+        return Response({"error": "Message content cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+
+    receiver_str = str(receiver_raw).strip()
+    if receiver_str.isdigit():
+        receiver_user = User.objects.select_related('profile').filter(id=int(receiver_str)).first()
+    else:
+        receiver_user = resolve_user_account(receiver_str)
+
+    if not receiver_user:
+        return Response({"error": "Recipient account not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if receiver_user.id == request.user.id or receiver_user.id not in allowed_ids:
+        return Response(
+            {"error": "You can only send project messages to the Client or hired Freelancers of this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    msg = Message.objects.create(
+        sender=request.user,
+        receiver=receiver_user,
+        project=proj,
+        content=content,
+    )
+
+    sender_display = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+    try:
+        create_event_notification(
+            user=receiver_user,
+            notification_type='message',
+            title=f"Scrum Master Message ({proj.title})",
+            message=f"{sender_display}: \"{content[:100]}\"",
+            source_id=str(msg.id),
+            event_key=f"{receiver_user.id}:SM_MSG:{msg.id}",
+            project_id=str(proj.id),
+            project_name=proj.title,
+            related_user_id=str(request.user.id),
+            related_user_name=sender_display,
+        )
+    except Exception:
+        pass
+
+    return Response({
+        "message": "Message sent successfully.",
+        "data": {
+            "id": msg.id,
+            "project_id": proj.id,
+            "sender_id": request.user.id,
+            "sender": request.user.username,
+            "sender_name": sender_display,
+            "sender_role": "scrum_master",
+            "receiver_id": receiver_user.id,
+            "receiver": receiver_user.username,
+            "receiver_name": f"{receiver_user.first_name} {receiver_user.last_name}".strip() or receiver_user.username,
+            "receiver_role": get_user_role(receiver_user),
+            "content": msg.content,
+            "timestamp": msg.timestamp.isoformat() if msg.timestamp else None,
+            "timestamp_display": localtime(msg.timestamp).strftime("%I:%M %p").lstrip("0") if msg.timestamp else '',
+            "date_display": localtime(msg.timestamp).strftime("%b %d, %Y") if msg.timestamp else '',
+            "is_mine": True,
+            "is_read": False,
+        },
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_mark_messages_read_api(request, project_id):
+    """Scrum Master-only: Mark project-scoped unread messages addressed to request.user as read."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    qs = Message.objects.filter(project=proj, receiver=request.user, is_read=False)
+    sender_raw = str((request.data or {}).get('sender_id') or '').strip()
+    if sender_raw.isdigit():
+        qs = qs.filter(sender_id=int(sender_raw))
+
+    updated_count = qs.update(is_read=True)
+    return Response({"updated": updated_count}, status=status.HTTP_200_OK)
