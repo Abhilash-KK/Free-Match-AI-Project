@@ -1,0 +1,343 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2820" height="1790" viewBox="0 0 2820 1790">
+<rect x="0" y="0" width="2820" height="1790" fill="#ffffff"/>
+
+    <defs>
+      <marker id="arrow-rel" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+        <path d="M 1 2 L 10.5 6 L 1 10" fill="none" stroke="#334155" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+    </defs>
+    
+<text x="1410.0" y="56" text-anchor="middle" font-family="Georgia, Cambria, serif" font-size="36" font-weight="700" fill="#111827">FreeMatch AI - Use Case Diagram</text>
+<rect x="250" y="92" width="2280" height="1656" rx="18" ry="18" fill="#fafafa" stroke="#1f2937" stroke-width="2.4"/>
+<text x="276" y="120" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#1f2937">FreeMatch AI System</text>
+<rect x="285" y="138" width="460" height="712" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/><text x="305" y="160" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#64748b">CLIENT MODULE</text>
+<rect x="285" y="1008" width="460" height="675" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/><text x="305" y="1030" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#64748b">FREELANCER MODULE</text>
+<rect x="2035" y="138" width="460" height="835" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/><text x="2055" y="160" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#64748b">ADMINISTRATOR MODULE</text>
+<rect x="2035" y="998" width="460" height="695" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/><text x="2055" y="1022" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#64748b">SCRUM MASTER MODULE</text>
+<rect x="1150" y="476" width="480" height="852" rx="16" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7,5"/><rect x="1255" y="464" width="270" height="24" rx="6" fill="#ffffff"/><text x="1390" y="481" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#475569">AI INTELLIGENCE MODULES</text>
+<g id="actor-associations">
+<line x1="140.0" y1="490.0" x2="484.1" y2="219.3" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="476.4" y2="281.9" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="462.9" y2="345.3" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="419.0" y2="417.1" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="362.1" y2="475.8" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="390.5" y2="518.1" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="439.3" y2="576.2" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="458.5" y2="639.5" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="473.8" y2="710.8" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="490.0" x2="486.0" y2="783.4" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<path d="M 140.0 490.0 Q 317.5 692.5 551.5 869.6" fill="none" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<path d="M 140.0 490.0 Q 317.5 726.0 556.0 936.5" fill="none" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<path d="M 140.0 1335.0 Q 317.5 1115.0 554.0 920.5" fill="none" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<path d="M 140.0 1335.0 Q 317.5 1148.5 548.7 987.3" fill="none" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="475.3" y2="1096.2" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="467.1" y2="1164.9" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="436.1" y2="1237.9" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="371.1" y2="1306.0" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="366.0" y2="1351.3" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="421.2" y2="1409.2" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="463.0" y2="1482.3" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="477.2" y2="1548.1" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="140.0" y1="1335.0" x2="484.7" y2="1611.7" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2291.6" y2="219.5" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2301.7" y2="287.4" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2309.4" y2="353.1" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2327.2" y2="418.2" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2370.0" y2="482.4" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2437.6" y2="534.6" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2388.7" y2="580.2" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2331.2" y2="645.4" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2311.1" y2="710.1" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2300.1" y2="775.7" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2293.3" y2="841.4" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="540.0" x2="2288.7" y2="907.3" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2298.2" y2="1086.2" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2316.3" y2="1159.8" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2338.8" y2="1231.4" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2398.1" y2="1299.5" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2436.7" y2="1345.3" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2363.1" y2="1403.7" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2326.2" y2="1474.7" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2308.8" y2="1547.9" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+<line x1="2640.0" y1="1335.0" x2="2294.5" y2="1623.4" stroke="#1f2937" stroke-width="1.7" opacity="0.88"/>
+</g>
+<g id="relations">
+<path d="M 707.7 236.4 C 667.6 236.4, 667.6 245.4, 627.4 245.4" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 671.3 378.5 C 890.0 358.8, 890.0 274.7, 1235.8 255.0" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 629.2 515.8 C 960.0 475.4, 960.0 303.7, 1265.2 263.3" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 665.0 455.2 C 930.0 436.8, 930.0 358.4, 1235.9 340.0" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 552.9 1183.7 C 775.0 1051.0, 775.0 487.3, 1311.8 354.7" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 642.2 646.8 C 880.0 612.1, 880.0 464.7, 1250.9 430.1" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2112.5 382.5 C 1830.0 362.3, 1830.0 276.5, 1541.1 256.3" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2129.0 442.4 C 1900.0 412.9, 1900.0 287.9, 1534.8 258.4" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2142.5 652.7 C 1820.0 617.4, 1820.0 467.3, 1521.2 432.0" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 674.3 472.8 C 990.0 484.9, 990.0 536.4, 1203.7 548.6" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 576.3 1115.9 C 840.0 1030.8, 840.0 669.2, 1277.7 584.2" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 647.4 411.6 C 910.0 448.0, 910.0 602.5, 1233.5 638.9" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 662.2 477.7 C 1045.0 503.5, 1045.0 613.1, 1233.7 638.9" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 1242.8 737.0 C 825.0 685.8, 825.0 468.2, 611.4 417.0" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 1282.0 784.6 C 985.0 849.4, 985.0 1124.4, 622.6 1189.1" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 669.2 1054.3 C 1030.0 1026.3, 1030.0 907.5, 1235.8 879.6" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 603.6 487.9 C 865.0 543.8, 865.0 781.4, 1252.5 837.3" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2203.0 352.2 C 1965.0 429.5, 1965.0 757.8, 1512.4 835.1" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 651.0 1193.8 C 925.0 1159.7, 925.0 1014.8, 1231.8 980.7" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 617.8 616.7 C 955.0 668.1, 955.0 886.7, 1260.2 938.1" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 1541.7 426.0 C 1665.0 530.6, 1665.0 844.4, 1568.3 949.0" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2152.9 621.5 C 1850.0 672.3, 1850.0 888.0, 1524.1 938.8" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 1281.9 1037.4 C 790.0 938.7, 790.0 519.3, 568.2 420.6" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 1225.0 1081.1 C 1075.0 1100.5, 1075.0 1183.0, 680.1 1202.4" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 1481.6 1092.3 C 1755.0 1165.9, 1755.0 1478.9, 2158.9 1552.6" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 609.9 761.5 C 895.0 822.4, 895.0 1080.9, 1262.6 1141.8" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2109.5 1339.4 C 1825.0 1314.2, 1825.0 1207.2, 1558.7 1182.0" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2121.7 1484.4 C 1845.0 1452.7, 1845.0 1317.9, 1550.5 1286.2" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 643.8 986.1 C 830.0 1051.6, 830.0 1330.2, 1265.8 1395.8" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2085.1 1427.0 C 1870.0 1425.7, 1870.0 1420.2, 1574.9 1418.8" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 551.9 832.4 C 755.0 939.9, 755.0 1396.9, 1295.5 1504.4" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 679.6 1507.8 C 960.0 1510.7, 960.0 1523.1, 1215.4 1526.0" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2201.6 955.1 C 1905.0 1043.0, 1905.0 1416.4, 1483.1 1504.3" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+<path d="M 2114.0 1637.9 C 1870.0 1621.8, 1870.0 1553.2, 1555.5 1537.1" fill="none" stroke="#334155" stroke-width="1.55" stroke-dasharray="6,4" marker-end="url(#arrow-rel)"/>
+</g>
+<g id="use-cases">
+<ellipse cx="515" cy="195" rx="130" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="200" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Register</text>
+<ellipse cx="515" cy="258" rx="130" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="263" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Login / Logout</text>
+<ellipse cx="810" cy="225" rx="115" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="810" y="230" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Invalid Credentials</text>
+<ellipse cx="515" cy="322" rx="145" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="327" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Manage Profile</text>
+<ellipse cx="515" cy="392" rx="175" ry="30" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="388.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Post Project</text>
+<text x="515" y="404.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">(Budget, Timeline, Milestones)</text>
+<ellipse cx="515" cy="466" rx="165" ry="26" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="471" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">View &amp; Review Proposals</text>
+<ellipse cx="515" cy="532" rx="150" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="537" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Hire Freelancer</text>
+<ellipse cx="515" cy="598" rx="155" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="603" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Give Ratings &amp; Feedback</text>
+<ellipse cx="515" cy="666" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="662.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Review Milestones &amp;</text>
+<text x="515" y="678.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Manage Payments</text>
+<ellipse cx="515" cy="738" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="734.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Create &amp; Monitor</text>
+<text x="515" y="750.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Milestones / Tasks</text>
+<ellipse cx="515" cy="808" rx="165" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="813" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">View Notifications &amp; Alerts</text>
+<ellipse cx="585" cy="895" rx="155" ry="26" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="585" y="900" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Chat &amp; Share Files</text>
+<ellipse cx="585" cy="962" rx="155" ry="26" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="585" y="967" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Join Online Meetings</text>
+<ellipse cx="515" cy="1068" rx="175" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1064.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Manage Profile, Skills</text>
+<text x="515" y="1080.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">&amp; Portfolio</text>
+<ellipse cx="515" cy="1140" rx="165" ry="26" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1145" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Browse Relevant Projects</text>
+<ellipse cx="515" cy="1212" rx="175" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1208.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Submit &amp; Manage</text>
+<text x="515" y="1224.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Proposals / Bids</text>
+<ellipse cx="515" cy="1288" rx="180" ry="30" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1284.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Update Task Status</text>
+<text x="515" y="1300.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">(To Do / In Progress / Done)</text>
+<ellipse cx="515" cy="1362" rx="165" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1367" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">View Assigned Projects</text>
+<ellipse cx="515" cy="1434" rx="180" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1430.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Track Milestones, Invoices</text>
+<text x="515" y="1446.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">&amp; Earnings</text>
+<ellipse cx="515" cy="1506" rx="165" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1511" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">View Notifications &amp; Alerts</text>
+<ellipse cx="515" cy="1572" rx="130" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1577" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Login / Logout</text>
+<ellipse cx="515" cy="1636" rx="130" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="515" y="1641" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Register</text>
+<ellipse cx="1390" cy="245" rx="165" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="250" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Project Management</text>
+<ellipse cx="1390" cy="330" rx="165" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="335" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Proposal Management</text>
+<ellipse cx="1390" cy="415" rx="165" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="420" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Payment Management</text>
+<ellipse cx="1390" cy="558" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="554.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">AI Skill Matching &amp;</text>
+<text x="1390" y="570.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Recommendation</text>
+<ellipse cx="1390" cy="658" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="654.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Project &amp; Proposal</text>
+<text x="1390" y="670.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Analysis</text>
+<ellipse cx="1390" cy="758" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="754.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Dynamic Budget &amp;</text>
+<text x="1390" y="770.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Pricing Recommender</text>
+<ellipse cx="1390" cy="860" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="856.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Automated Portfolio</text>
+<text x="1390" y="872.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Analyzer (Trust Badge)</text>
+<ellipse cx="1390" cy="962" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="967" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Fraud &amp; Spam Detection</text>
+<ellipse cx="1390" cy="1064" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="1069" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">AI Project Assistant</text>
+<ellipse cx="1390" cy="1166" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="1162.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">AI Progress &amp;</text>
+<text x="1390" y="1178.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Risk Analysis</text>
+<ellipse cx="1390" cy="1268" rx="195" ry="32" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="1273" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">AI Meeting Summarizer</text>
+<ellipse cx="1390" cy="1418" rx="185" ry="30" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="1414.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Online Meetings</text>
+<text x="1390" y="1430.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">(Jitsi Meet / WebRTC)</text>
+<ellipse cx="1390" cy="1528" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1390" y="1524.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Notification &amp; Alert</text>
+<text x="1390" y="1540.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Management</text>
+<ellipse cx="2265" cy="195" rx="130" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="200" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Login / Logout</text>
+<ellipse cx="2265" cy="260" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="256.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Admin Dashboard &amp;</text>
+<text x="2265" y="272.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Platform Metrics</text>
+<ellipse cx="2265" cy="328" rx="170" ry="26" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="333" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Verify Users &amp; Documents</text>
+<ellipse cx="2265" cy="394" rx="170" ry="26" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="399" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Approve / Reject Projects</text>
+<ellipse cx="2265" cy="460" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="456.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Assign Scrum Master</text>
+<text x="2265" y="472.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">to Projects</text>
+<ellipse cx="2265" cy="530" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="526.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Moderate Content &amp;</text>
+<text x="2265" y="542.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Handle Disputes</text>
+<ellipse cx="2265" cy="600" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="596.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Review Fraud &amp;</text>
+<text x="2265" y="612.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Spam Alerts</text>
+<ellipse cx="2265" cy="668" rx="155" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="673" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Monitor Payments</text>
+<ellipse cx="2265" cy="734" rx="155" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="739" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Ban / Suspend Users</text>
+<ellipse cx="2265" cy="800" rx="155" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="805" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Generate Reports</text>
+<ellipse cx="2265" cy="866" rx="165" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="871" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Manage System Settings</text>
+<ellipse cx="2265" cy="932" rx="165" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="937" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">View Notifications &amp; Alerts</text>
+<ellipse cx="2265" cy="1062" rx="130" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1067" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">Login / Logout</text>
+<ellipse cx="2265" cy="1132" rx="180" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1128.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Scrum Master Dashboard</text>
+<text x="2265" y="1144.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">(Assigned Projects &amp; Sprints)</text>
+<ellipse cx="2265" cy="1206" rx="175" ry="28" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1202.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Sprint Planning</text>
+<text x="2265" y="1218.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">(Objectives &amp; Dates)</text>
+<ellipse cx="2265" cy="1280" rx="180" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1276.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Task Management</text>
+<text x="2265" y="1292.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">(Create, Prioritize, Assign)</text>
+<ellipse cx="2265" cy="1354" rx="180" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1350.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Progress Monitoring</text>
+<text x="2265" y="1366.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">(Blockers &amp; Overdue Tasks)</text>
+<ellipse cx="2265" cy="1428" rx="180" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1424.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Schedule &amp; Host</text>
+<text x="2265" y="1440.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Online Meetings</text>
+<ellipse cx="2265" cy="1502" rx="180" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1498.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Record Meeting Minutes</text>
+<text x="2265" y="1514.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">&amp; Action Items</text>
+<ellipse cx="2265" cy="1576" rx="180" ry="29" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1572.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="600" fill="#111827">Prepare Sprint &amp;</text>
+<text x="2265" y="1588.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="500" fill="#111827">Project Reports</text>
+<ellipse cx="2265" cy="1648" rx="165" ry="25" fill="#ffffff" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2265" y="1653" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#111827">View Notifications &amp; Alerts</text>
+</g>
+<g id="relation-labels">
+<rect x="633.6" y="217.4" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="667.6" y="230.4" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«extend»</text>
+<rect x="830.9" y="322.7" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="864.9" y="335.7" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="791.2" y="455.5" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="825.2" y="468.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="836.4" y="409.5" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="870.4" y="422.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="621.7" y="1065.7" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="655.7" y="1078.7" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="783.4" y="576.7" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="817.4" y="589.7" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1829.7" y="322.5" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1863.7" y="335.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1934.7" y="385.7" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1968.7" y="398.7" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1807.7" y="543.9" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1841.7" y="556.9" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="966.6" y="506.9" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1000.6" y="519.9" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="727.4" y="970.1" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="761.4" y="983.1" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="813.2" y="470.9" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="847.2" y="483.9" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1080.7" y="595.2" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1114.7" y="608.2" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="754.5" y="512.0" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="788.5" y="525.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«extend»</text>
+<rect x="967.4" y="952.0" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1001.4" y="965.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«extend»</text>
+<rect x="985.0" y="953.0" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1019.0" y="966.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="997.5" y="761.2" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1031.5" y="774.2" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1860.3" y="632.6" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1894.3" y="645.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="939.7" y="1051.1" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="973.7" y="1064.1" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1038.8" y="860.5" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1072.8" y="873.5" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1603.5" y="678.0" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1637.5" y="691.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1813.1" y="770.6" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1847.1" y="783.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="693.2" y="569.2" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="727.2" y="582.2" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«extend»</text>
+<rect x="1010.4" y="1132.2" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1044.4" y="1145.2" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«extend»</text>
+<rect x="1887.1" y="1450.4" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1921.1" y="1463.4" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«extend»</text>
+<rect x="1032.4" y="1067.6" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1066.4" y="1080.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«extend»</text>
+<rect x="1801.6" y="1255.2" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1835.6" y="1268.2" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1879.0" y="1414.9" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1913.0" y="1427.9" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="926.9" y="1271.8" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="960.9" y="1284.8" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1794.4" y="1412.6" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1828.4" y="1425.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1040.5" y="1419.3" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1074.5" y="1432.3" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="922.9" y="1507.4" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="956.9" y="1520.4" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1786.7" y="1302.2" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1820.7" y="1315.2" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+<rect x="1827.2" y="1578.0" width="68" height="17" rx="4" fill="#ffffff" fill-opacity="0.95" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1861.2" y="1591.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="11.5" font-weight="600" fill="#334155">«include»</text>
+</g>
+<g id="actors">
+<g class="actor">
+<circle cx="110" cy="452" r="18" fill="#ffffff" stroke="#1f2937" stroke-width="2.6"/>
+<line x1="110" y1="470" x2="110" y2="512" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="84" y1="488" x2="136" y2="488" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="110" y1="512" x2="88" y2="548" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="110" y1="512" x2="132" y2="548" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<text x="110" y="578" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#111827">Client</text>
+</g>
+<g class="actor">
+<circle cx="110" cy="1297" r="18" fill="#ffffff" stroke="#1f2937" stroke-width="2.6"/>
+<line x1="110" y1="1315" x2="110" y2="1357" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="84" y1="1333" x2="136" y2="1333" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="110" y1="1357" x2="88" y2="1393" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="110" y1="1357" x2="132" y2="1393" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<text x="110" y="1423" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#111827">Freelancer</text>
+</g>
+<g class="actor">
+<circle cx="2670" cy="502" r="18" fill="#ffffff" stroke="#1f2937" stroke-width="2.6"/>
+<line x1="2670" y1="520" x2="2670" y2="562" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="2644" y1="538" x2="2696" y2="538" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="2670" y1="562" x2="2648" y2="598" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="2670" y1="562" x2="2692" y2="598" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<text x="2670" y="628" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#111827">Admin</text>
+</g>
+<g class="actor">
+<circle cx="2670" cy="1297" r="18" fill="#ffffff" stroke="#1f2937" stroke-width="2.6"/>
+<line x1="2670" y1="1315" x2="2670" y2="1357" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="2644" y1="1333" x2="2696" y2="1333" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="2670" y1="1357" x2="2648" y2="1393" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<line x1="2670" y1="1357" x2="2692" y2="1393" stroke="#1f2937" stroke-width="2.6" stroke-linecap="round"/>
+<text x="2670" y="1423" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#111827">Scrum Master</text>
+</g>
+</g>
+</svg>

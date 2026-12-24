@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2060" height="1300" viewBox="0 0 2060 1300">
+<rect x="0" y="0" width="2060" height="1300" fill="#ffffff"/>
+
+    <defs>
+      <marker id="arrow" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+        <path d="M 1 2 L 10.5 6 L 1 10 z" fill="#1f2937"/>
+      </marker>
+    </defs>
+    
+<text x="1030.0" y="52" text-anchor="middle" font-family="Georgia, Cambria, serif" font-size="34" font-weight="700" fill="#111827">FreeMatch AI - Deployment Diagram</text>
+<polygon points="80,145 98,127 538,127 520,145" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="520,145 538,127 538,362 520,380" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="80" y="145" width="440" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="300.0" y="171" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«device»</text>
+<text x="300.0" y="194" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">Client Device (Web Browser)</text>
+<rect x="102" y="217" width="396" height="62" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 114 234.0 L 130 234.0 L 136 240.0 L 136 262.0 L 114 262.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 130 234.0 L 130 240.0 L 136 240.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="118" y1="246.0" x2="131" y2="246.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="251.0" x2="131" y2="251.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="256.0" x2="128" y2="256.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="320.0" y="245.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">React.js Frontend</text>
+<text x="320.0" y="263.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Deployed on Vercel CDN)</text>
+<rect x="102" y="293" width="396" height="62" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 114 310.0 L 130 310.0 L 136 316.0 L 136 338.0 L 114 338.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 130 310.0 L 130 316.0 L 136 316.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="118" y1="322.0" x2="131" y2="322.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="327.0" x2="131" y2="327.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="332.0" x2="128" y2="332.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="320.0" y="321.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">WebRTC / Jitsi Client</text>
+<text x="320.0" y="339.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Meetings &amp; Real-time UI)</text>
+<polygon points="710,108 728,90 1328,90 1310,108" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="1310,108 1328,90 1328,430 1310,448" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="710" y="108" width="600" height="340" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="1010.0" y="134" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«server»</text>
+<text x="1010.0" y="157" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">Application &amp; AI Server (Render)</text>
+<rect x="734" y="176" width="552" height="52" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 746 188.0 L 762 188.0 L 768 194.0 L 768 216.0 L 746 216.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 762 188.0 L 762 194.0 L 768 194.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="750" y1="200.0" x2="763" y2="200.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="205.0" x2="763" y2="205.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="210.0" x2="760" y2="210.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="1030.0" y="199.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">Nginx / Gunicorn (ASGI)</text>
+<text x="1030.0" y="217.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Web &amp; Application Server)</text>
+<rect x="734" y="238" width="552" height="52" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 746 250.0 L 762 250.0 L 768 256.0 L 768 278.0 L 746 278.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 762 250.0 L 762 256.0 L 768 256.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="750" y1="262.0" x2="763" y2="262.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="267.0" x2="763" y2="267.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="272.0" x2="760" y2="272.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="1030.0" y="261.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">Django REST Framework</text>
+<text x="1030.0" y="279.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Core Backend API)</text>
+<rect x="734" y="300" width="552" height="60" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 746 316.0 L 762 316.0 L 768 322.0 L 768 344.0 L 746 344.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 762 316.0 L 762 322.0 L 768 322.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="750" y1="328.0" x2="763" y2="328.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="333.0" x2="763" y2="333.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="338.0" x2="760" y2="338.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="1030.0" y="327.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">AI / ML Engine (Python)</text>
+<text x="1030.0" y="345.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(spaCy, Transformers, XGBoost, OpenCV, PyTorch)</text>
+<rect x="734" y="370" width="552" height="54" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 746 383.0 L 762 383.0 L 768 389.0 L 768 411.0 L 746 411.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 762 383.0 L 762 389.0 L 768 389.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="750" y1="395.0" x2="763" y2="395.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="400.0" x2="763" y2="400.0" stroke="#1f2937" stroke-width="1.2"/><line x1="750" y1="405.0" x2="760" y2="405.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="1030.0" y="394.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">Celery Worker &amp; Beat</text>
+<text x="1030.0" y="412.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Async Progress &amp; Risk Analysis)</text>
+<polygon points="1520,145 1538,127 1978,127 1960,145" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="1960,145 1978,127 1978,362 1960,380" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="1520" y="145" width="440" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="1740.0" y="171" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«database»</text>
+<text x="1740.0" y="194" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">PostgreSQL Server (Supabase)</text>
+<rect x="1544" y="221" width="392" height="130" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 1564 269.0 L 1564 303.0 A 24 9 0 0 0 1612 303.0 L 1612 269.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.7"/><ellipse cx="1588" cy="269.0" rx="24" ry="9" fill="#ffffff" stroke="#1f2937" stroke-width="1.7"/>
+<text x="1777.0" y="264.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#111827">FreeMatch AI Database</text>
+<text x="1777.0" y="282.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="500" fill="#111827">&amp; Vector Store</text>
+<text x="1777.0" y="300.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="500" fill="#111827">(Users, Projects, Sprints,</text>
+<text x="1777.0" y="318.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="500" fill="#111827">Meetings, Payments, Logs)</text>
+<line x1="538" y1="262" x2="708" y2="262" stroke="#1f2937" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="576.4" y="228.0" width="95.2" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="624.0" y="244.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">HTTPS / WSS</text>
+<line x1="1328" y1="262" x2="1518" y2="262" stroke="#1f2937" stroke-width="2" marker-end="url(#arrow)"/>
+<rect x="1372.8" y="220.0" width="102.4" height="40" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1424.0" y="236.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">TCP/IP / SSL</text>
+<text x="1424.0" y="252.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">(PostgreSQL)</text>
+<line x1="1010.0" y1="448" x2="1010.0" y2="515" stroke="#1f2937" stroke-width="1.9"/>
+<line x1="327.5" y1="515" x2="1727.5" y2="515" stroke="#1f2937" stroke-width="1.9"/>
+<line x1="250.0" y1="380" x2="250.0" y2="570" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="184.4" y="460.0" width="131.2" height="40" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="250.0" y="476.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">WebRTC / WSS</text>
+<text x="250.0" y="492.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">(Video &amp; Screen)</text>
+<line x1="327.5" y1="515" x2="327.5" y2="570" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="279.9" y="533.0" width="95.2" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="327.5" y="549.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">Meeting API</text>
+<line x1="767.5" y1="515" x2="767.5" y2="570" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="701.9" y="533.0" width="131.2" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="767.5" y="549.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">WebSocket / ASGI</text>
+<line x1="1247.5" y1="515" x2="1247.5" y2="570" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="1189.1" y="533.0" width="116.8" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1247.5" y="549.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">Redis Protocol</text>
+<line x1="1727.5" y1="515" x2="1727.5" y2="570" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="1669.1" y="533.0" width="116.8" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1727.5" y="549.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">HTTPS / S3 API</text>
+<line x1="527.5" y1="515" x2="527.5" y2="920" stroke="#1f2937" stroke-width="1.9"/>
+<line x1="1487.5" y1="515" x2="1487.5" y2="920" stroke="#1f2937" stroke-width="1.9"/>
+<line x1="287.5" y1="920" x2="767.5" y2="920" stroke="#1f2937" stroke-width="1.9"/>
+<line x1="1247.5" y1="920" x2="1727.5" y2="920" stroke="#1f2937" stroke-width="1.9"/>
+<line x1="287.5" y1="920" x2="287.5" y2="1000" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="211.1" y="946.0" width="152.8" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="287.5" y="962.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">HTTPS / Payment API</text>
+<line x1="767.5" y1="920" x2="767.5" y2="1000" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="716.3" y="946.0" width="102.4" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="767.5" y="962.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">SMTP / HTTPS</text>
+<line x1="1247.5" y1="920" x2="1247.5" y2="1000" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="1181.9" y="946.0" width="131.2" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1247.5" y="962.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">HTTPS / REST API</text>
+<line x1="1727.5" y1="920" x2="1727.5" y2="1000" stroke="#1f2937" stroke-width="1.9" marker-end="url(#arrow)"/>
+<rect x="1669.1" y="946.0" width="116.8" height="24" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.7"/>
+<text x="1727.5" y="962.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">HTTPS / AI API</text>
+<polygon points="80,590 98,572 513,572 495,590" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="495,590 513,572 513,807 495,825" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="80" y="590" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="287.5" y="616" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«external service»</text>
+<text x="287.5" y="639" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">Jitsi Meet Server</text>
+<rect x="102" y="668" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 114 717.0 L 130 717.0 L 136 723.0 L 136 745.0 L 114 745.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 130 717.0 L 130 723.0 L 136 723.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="118" y1="729.0" x2="131" y2="729.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="734.0" x2="131" y2="734.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="739.0" x2="128" y2="739.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="307.5" y="728.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">Jitsi Meet (WebRTC)</text>
+<text x="307.5" y="746.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Online Scrum Meetings &amp; Screen Share)</text>
+<polygon points="560,590 578,572 993,572 975,590" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="975,590 993,572 993,807 975,825" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="560" y="590" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="767.5" y="616" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«service»</text>
+<text x="767.5" y="639" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">WebSocket / Chat Service</text>
+<rect x="582" y="668" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 594 717.0 L 610 717.0 L 616 723.0 L 616 745.0 L 594 745.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 610 717.0 L 610 723.0 L 616 723.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="598" y1="729.0" x2="611" y2="729.0" stroke="#1f2937" stroke-width="1.2"/><line x1="598" y1="734.0" x2="611" y2="734.0" stroke="#1f2937" stroke-width="1.2"/><line x1="598" y1="739.0" x2="608" y2="739.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="787.5" y="728.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">Real-time Messaging</text>
+<text x="787.5" y="746.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Client - Freelancer Chat &amp; Files)</text>
+<polygon points="1040,590 1058,572 1473,572 1455,590" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="1455,590 1473,572 1473,807 1455,825" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="1040" y="590" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="1247.5" y="616" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«service»</text>
+<text x="1247.5" y="639" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">Redis &amp; Task Broker</text>
+<rect x="1062" y="668" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 1074 717.0 L 1090 717.0 L 1096 723.0 L 1096 745.0 L 1074 745.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 1090 717.0 L 1090 723.0 L 1096 723.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="1078" y1="729.0" x2="1091" y2="729.0" stroke="#1f2937" stroke-width="1.2"/><line x1="1078" y1="734.0" x2="1091" y2="734.0" stroke="#1f2937" stroke-width="1.2"/><line x1="1078" y1="739.0" x2="1088" y2="739.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="1267.5" y="728.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">Redis Cache &amp; Queue</text>
+<text x="1267.5" y="746.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Celery Async AI Risk Jobs)</text>
+<polygon points="1520,590 1538,572 1953,572 1935,590" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="1935,590 1953,572 1953,807 1935,825" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="1520" y="590" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="1727.5" y="616" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«storage»</text>
+<text x="1727.5" y="639" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">File Storage (Supabase)</text>
+<rect x="1542" y="668" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 1562 714.0 L 1562 748.0 A 24 9 0 0 0 1610 748.0 L 1610 714.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.7"/><ellipse cx="1586" cy="714.0" rx="24" ry="9" fill="#ffffff" stroke="#1f2937" stroke-width="1.7"/>
+<text x="1764.5" y="718.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#111827">Project Docs, KYC,</text>
+<text x="1764.5" y="736.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="500" fill="#111827">Portfolio Work Samples,</text>
+<text x="1764.5" y="754.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="500" fill="#111827">Invoices &amp; Profile Files</text>
+<polygon points="80,1020 98,1002 513,1002 495,1020" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="495,1020 513,1002 513,1237 495,1255" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="80" y="1020" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="287.5" y="1046" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«external service»</text>
+<text x="287.5" y="1069" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">Payment Gateway</text>
+<rect x="102" y="1098" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 114 1147.0 L 130 1147.0 L 136 1153.0 L 136 1175.0 L 114 1175.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 130 1147.0 L 130 1153.0 L 136 1153.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="118" y1="1159.0" x2="131" y2="1159.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="1164.0" x2="131" y2="1164.0" stroke="#1f2937" stroke-width="1.2"/><line x1="118" y1="1169.0" x2="128" y2="1169.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="307.5" y="1158.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">Stripe / Razorpay</text>
+<text x="307.5" y="1176.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Milestone Payments &amp; Invoices)</text>
+<polygon points="560,1020 578,1002 993,1002 975,1020" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="975,1020 993,1002 993,1237 975,1255" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="560" y="1020" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="767.5" y="1046" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«external service»</text>
+<text x="767.5" y="1069" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">Email / Notification</text>
+<rect x="582" y="1098" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 594 1147.0 L 610 1147.0 L 616 1153.0 L 616 1175.0 L 594 1175.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 610 1147.0 L 610 1153.0 L 616 1153.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="598" y1="1159.0" x2="611" y2="1159.0" stroke="#1f2937" stroke-width="1.2"/><line x1="598" y1="1164.0" x2="611" y2="1164.0" stroke="#1f2937" stroke-width="1.2"/><line x1="598" y1="1169.0" x2="608" y2="1169.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="787.5" y="1158.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">SMTP Service</text>
+<text x="787.5" y="1176.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Alerts, Verification &amp; Reminders)</text>
+<polygon points="1040,1020 1058,1002 1473,1002 1455,1020" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="1455,1020 1473,1002 1473,1237 1455,1255" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="1040" y="1020" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="1247.5" y="1046" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«external service»</text>
+<text x="1247.5" y="1069" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">GitHub &amp; Verification</text>
+<rect x="1062" y="1098" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 1074 1147.0 L 1090 1147.0 L 1096 1153.0 L 1096 1175.0 L 1074 1175.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 1090 1147.0 L 1090 1153.0 L 1096 1153.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="1078" y1="1159.0" x2="1091" y2="1159.0" stroke="#1f2937" stroke-width="1.2"/><line x1="1078" y1="1164.0" x2="1091" y2="1164.0" stroke="#1f2937" stroke-width="1.2"/><line x1="1078" y1="1169.0" x2="1088" y2="1169.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="1267.5" y="1158.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">GitHub REST &amp; KYC APIs</text>
+<text x="1267.5" y="1176.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(Portfolio Analysis &amp; Credentials)</text>
+<polygon points="1520,1020 1538,1002 1953,1002 1935,1020" fill="#f8fafc" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<polygon points="1935,1020 1953,1002 1953,1237 1935,1255" fill="#f1f5f9" stroke="#1f2937" stroke-width="1.9" stroke-linejoin="round"/>
+<rect x="1520" y="1020" width="415" height="235" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<text x="1727.5" y="1046" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#374151">«external service»</text>
+<text x="1727.5" y="1069" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16.5" font-weight="700" fill="#111827">LLM &amp; Speech APIs</text>
+<rect x="1542" y="1098" width="371" height="126" rx="3" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
+<path d="M 1554 1147.0 L 1570 1147.0 L 1576 1153.0 L 1576 1175.0 L 1554 1175.0 Z" fill="#ffffff" stroke="#1f2937" stroke-width="1.4"/><path d="M 1570 1147.0 L 1570 1153.0 L 1576 1153.0" fill="none" stroke="#1f2937" stroke-width="1.4"/><line x1="1558" y1="1159.0" x2="1571" y2="1159.0" stroke="#1f2937" stroke-width="1.2"/><line x1="1558" y1="1164.0" x2="1571" y2="1164.0" stroke="#1f2937" stroke-width="1.2"/><line x1="1558" y1="1169.0" x2="1568" y2="1169.0" stroke="#1f2937" stroke-width="1.2"/>
+<text x="1747.5" y="1158.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#111827">OpenAI / HF &amp; STT API</text>
+<text x="1747.5" y="1176.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="500" fill="#374151">(AI Assistant &amp; Meeting Summarizer)</text>
+</svg>

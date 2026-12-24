@@ -1,0 +1,378 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1820" height="3673" viewBox="0 0 1820 3673">
+<rect x="0" y="0" width="1820" height="3673" fill="#ffffff"/>
+
+    <defs>
+      <marker id="arrow-solid" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+        <path d="M 1 2 L 10.5 6 L 1 10 z" fill="#1f2937"/>
+      </marker>
+      <marker id="arrow-dashed" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto">
+        <path d="M 1 2 L 10.5 6 L 1 10" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+    </defs>
+    
+<text x="910.0" y="52" text-anchor="middle" font-family="Georgia, Cambria, serif" font-size="34" font-weight="700" fill="#111827">FreeMatch AI - Sequence Diagram (Freelancer)</text>
+<circle cx="295" cy="88" r="14" fill="#ffffff" stroke="#1f2937" stroke-width="2.2"/>
+<line x1="295" y1="102" x2="295" y2="134" stroke="#1f2937" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="275" y1="114" x2="315" y2="114" stroke="#1f2937" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="295" y1="134" x2="279" y2="158" stroke="#1f2937" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="295" y1="134" x2="311" y2="158" stroke="#1f2937" stroke-width="2.2" stroke-linecap="round"/>
+<text x="295" y="180" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="700" fill="#111827">Freelancer</text>
+<rect x="570.0" y="102" width="210" height="62" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2.2"/>
+<text x="675" y="129" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">React Frontend</text>
+<text x="675" y="150" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="500" fill="#111827">(Website)</text>
+<rect x="915.0" y="102" width="210" height="62" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2.2"/>
+<text x="1020" y="129" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">Django REST</text>
+<text x="1020" y="150" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="500" fill="#111827">Backend</text>
+<path d="M 1265.0 109 L 1265.0 159 A 75.0 11 0 0 0 1415.0 159 L 1415.0 109 Z" fill="#ffffff" stroke="#1f2937" stroke-width="2.2"/>
+<ellipse cx="1340" cy="109" rx="75.0" ry="11" fill="#ffffff" stroke="#1f2937" stroke-width="2.2"/>
+<text x="1340" y="139" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#111827">PostgreSQL</text>
+<text x="1340" y="158" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="500" fill="#111827">Database</text>
+<rect x="1585.0" y="102" width="210" height="62" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2.2"/>
+<text x="1690" y="129" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">AI Modules &amp;</text>
+<text x="1690" y="150" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="500" fill="#111827">External Services</text>
+<line x1="295" y1="186" x2="295" y2="3649" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7,5"/>
+<line x1="675" y1="164" x2="675" y2="3649" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7,5"/>
+<line x1="1020" y1="164" x2="1020" y2="3649" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7,5"/>
+<line x1="1340" y1="170" x2="1340" y2="3649" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7,5"/>
+<line x1="1690" y1="164" x2="1690" y2="3649" stroke="#64748b" stroke-width="1.6" stroke-dasharray="7,5"/>
+<line x1="36" y1="209" x2="1784" y2="209" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="235" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">1. Login</text>
+<rect x="288.0" y="223" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="223" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="261" width="14" height="134" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="299" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="233" x2="666.0" y2="233" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="398.2" y="211" width="173.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="224" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">1.1 Login credentials</text>
+<line x1="682.0" y1="271" x2="1011.0" y2="271" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="760.7" y="249" width="173.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="262" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">1.2 Authenticate user</text>
+<line x1="1027.0" y1="309" x2="1331.0" y2="309" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1089.4" y="287" width="181.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="300" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">1.3 Verify credentials</text>
+<line x1="1333.0" y1="347" x2="1029.0" y2="347" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1089.4" y="325" width="181.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="338" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">1.4 User / role result</text>
+<line x1="1013.0" y1="385" x2="684.0" y2="385" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="753.1" y="363" width="188.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="376" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">1.5 Login success (JWT)</text>
+<line x1="668.0" y1="423" x2="304.0" y2="423" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="386.8" y="401" width="196.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="414" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">1.6 Freelancer dashboard</text>
+<line x1="36" y1="459" x2="1784" y2="459" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="485" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">2. Browse Projects &amp;</text>
+<text x="42" y="506" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   AI Skill Matching</text>
+<rect x="288.0" y="473" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="473" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="511" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="549" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1683.0" y="625" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="483" x2="666.0" y2="483" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="326.0" y="461" width="318.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="474" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.1 Browse marketplace (with skill tags)</text>
+<line x1="682.0" y1="521" x2="1011.0" y2="521" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="688.5" y="499" width="318.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="512" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.2 Request relevant / approved projects</text>
+<line x1="1027.0" y1="559" x2="1331.0" y2="559" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1002.0" y="537" width="356.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="550" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.3 Fetch active projects &amp; freelancer skills</text>
+<line x1="1333.0" y1="597" x2="1029.0" y2="597" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1066.6" y="575" width="226.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="588" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.4 Projects &amp; skill profile</text>
+<line x1="1027.0" y1="635" x2="1681.0" y2="635" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1382.6" y="613" width="264.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="626" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.5 Rank matches &amp; score (0-100%)</text>
+<line x1="1683.0" y1="673" x2="1029.0" y2="673" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1378.8" y="651" width="272.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="664" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.6 Ranked projects &amp; match scores</text>
+<line x1="1013.0" y1="711" x2="684.0" y2="711" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="749.3" y="689" width="196.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="702" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.7 Matched project list</text>
+<line x1="668.0" y1="749" x2="304.0" y2="749" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="341.2" y="727" width="287.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="740" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">2.8 Display ranked projects &amp; scores</text>
+<line x1="36" y1="785" x2="1784" y2="785" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="811" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">3. View Project Details</text>
+<text x="42" y="832" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   &amp; Pricing Guidance</text>
+<rect x="288.0" y="799" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="799" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="837" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="875" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1683.0" y="951" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="809" x2="666.0" y2="809" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="409.6" y="787" width="150.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="800" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.1 Select project</text>
+<line x1="682.0" y1="847" x2="1011.0" y2="847" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="696.1" y="825" width="302.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="838" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.2 Request project details &amp; guidance</text>
+<line x1="1027.0" y1="885" x2="1331.0" y2="885" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1013.4" y="863" width="333.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="876" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.3 Fetch project requirements &amp; past bids</text>
+<line x1="1333.0" y1="923" x2="1029.0" y2="923" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1047.6" y="901" width="264.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="914" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.4 Project &amp; historical bid data</text>
+<line x1="1027.0" y1="961" x2="1681.0" y2="961" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1348.4" y="939" width="333.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="952" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.5 Analyze clarity &amp; suggest budget range</text>
+<line x1="1683.0" y1="999" x2="1029.0" y2="999" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1352.2" y="977" width="325.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="990" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.6 Clarity summary &amp; suggested bid range</text>
+<line x1="1013.0" y1="1037" x2="684.0" y2="1037" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="684.7" y="1015" width="325.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="1028" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.7 Project details + AI pricing guidance</text>
+<line x1="668.0" y1="1075" x2="304.0" y2="1075" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="360.2" y="1053" width="249.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="1066" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">3.8 Display details &amp; bid range</text>
+<line x1="36" y1="1111" x2="1784" y2="1111" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="1137" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">4. Submit Proposal</text>
+<text x="42" y="1158" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   (AI Assist &amp;</text>
+<text x="42" y="1179" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   Fraud Check)</text>
+<rect x="288.0" y="1125" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="1125" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="1163" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="1277" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1683.0" y="1201" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="1135" x2="666.0" y2="1135" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="291.8" y="1113" width="386.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="1126" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.1 Draft / request AI proposal help &amp; submit bid</text>
+<line x1="682.0" y1="1173" x2="1011.0" y2="1173" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="661.9" y="1151" width="371.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="1164" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.2 Proposal data (+ optional AI draft request)</text>
+<line x1="1027.0" y1="1211" x2="1681.0" y2="1211" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1386.4" y="1189" width="257.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="1202" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.3 AI draft assist &amp; spam check</text>
+<line x1="1683.0" y1="1249" x2="1029.0" y2="1249" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1367.4" y="1227" width="295.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="1240" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.4 Assisted text / spam check result</text>
+<line x1="1027.0" y1="1287" x2="1331.0" y2="1287" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1013.4" y="1265" width="333.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1278" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.5 Save proposal (flag for Admin if spam)</text>
+<line x1="1333.0" y1="1325" x2="1029.0" y2="1325" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1104.6" y="1303" width="150.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1316" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.6 Proposal saved</text>
+<line x1="1013.0" y1="1363" x2="684.0" y2="1363" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="737.9" y="1341" width="219.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="1354" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.7 Submission confirmation</text>
+<line x1="668.0" y1="1401" x2="304.0" y2="1401" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="386.8" y="1379" width="196.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="1392" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">4.8 Display confirmation</text>
+<line x1="36" y1="1437" x2="1784" y2="1437" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="1463" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">5. Hiring, Contract &amp;</text>
+<text x="42" y="1484" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   Scrum Master</text>
+<text x="42" y="1505" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   Assignment</text>
+<rect x="288.0" y="1565" width="14" height="20" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="1527" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="1451" width="14" height="96" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="1451" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="1027.0" y1="1461" x2="1331.0" y2="1461" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="975.4" y="1439" width="409.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1452" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">5.1 Create contract &amp; record Scrum Master assignment</text>
+<line x1="1333.0" y1="1499" x2="1029.0" y2="1499" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1055.2" y="1477" width="249.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1490" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">5.2 Contract &amp; assignment saved</text>
+<line x1="1013.0" y1="1537" x2="684.0" y2="1537" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="696.1" y="1515" width="302.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="1528" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">5.3 Hiring &amp; Scrum Master notification</text>
+<line x1="668.0" y1="1575" x2="304.0" y2="1575" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="310.8" y="1553" width="348.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="1566" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">5.4 Display contract &amp; assigned Scrum Master</text>
+<line x1="36" y1="1611" x2="1784" y2="1611" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="1637" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">6. Sprint Tasks &amp;</text>
+<text x="42" y="1658" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   AI Risk Analysis</text>
+<rect x="288.0" y="1625" width="14" height="514" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="1625" width="14" height="514" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="1663" width="14" height="438" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="1701" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="1929" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1683.0" y="2005" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="1635" x2="666.0" y2="1635" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="356.4" y="1613" width="257.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="1626" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.1 View assigned sprint &amp; tasks</text>
+<line x1="682.0" y1="1673" x2="1011.0" y2="1673" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="707.5" y="1651" width="280.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="1664" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.2 Fetch sprint tasks &amp; milestones</text>
+<line x1="1027.0" y1="1711" x2="1331.0" y2="1711" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1059.0" y="1689" width="242.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1702" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.3 Retrieve tasks &amp; deadlines</text>
+<line x1="1333.0" y1="1749" x2="1029.0" y2="1749" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1078.0" y="1727" width="204.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1740" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.4 Task / milestone data</text>
+<line x1="1013.0" y1="1787" x2="684.0" y2="1787" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="756.9" y="1765" width="181.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="1778" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.5 Tasks &amp; milestones</text>
+<line x1="668.0" y1="1825" x2="304.0" y2="1825" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="413.4" y="1803" width="143.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="1816" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.6 Display tasks</text>
+<line x1="302.0" y1="1863" x2="666.0" y2="1863" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="276.6" y="1841" width="416.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="1854" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.7 Update task status (To Do -&gt; In Progress -&gt; Done)</text>
+<line x1="682.0" y1="1901" x2="1011.0" y2="1901" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="756.9" y="1879" width="181.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="1892" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.8 Task status update</text>
+<line x1="1027.0" y1="1939" x2="1331.0" y2="1939" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1066.6" y="1917" width="226.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1930" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.9 Save updated task status</text>
+<line x1="1333.0" y1="1977" x2="1029.0" y2="1977" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1108.4" y="1955" width="143.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="1968" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.10 Status saved</text>
+<line x1="1027.0" y1="2015" x2="1681.0" y2="2015" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1371.2" y="1993" width="287.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="2006" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.11 Run AI Progress &amp; Risk Analysis</text>
+<line x1="1683.0" y1="2053" x2="1029.0" y2="2053" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1356.0" y="2031" width="318.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="2044" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.12 Delay risk score &amp; follow-up alerts</text>
+<line x1="1013.0" y1="2091" x2="684.0" y2="2091" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="749.3" y="2069" width="196.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="2082" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.13 Update confirmation</text>
+<line x1="668.0" y1="2129" x2="304.0" y2="2129" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="333.6" y="2107" width="302.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="2120" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">6.14 Updated task status &amp; risk alerts</text>
+<line x1="36" y1="2165" x2="1784" y2="2165" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="2191" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">7. Online Meetings &amp;</text>
+<text x="42" y="2212" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   AI Summaries</text>
+<rect x="288.0" y="2179" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="2179" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="2217" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="2331" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1683.0" y="2255" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="2189" x2="666.0" y2="2189" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="322.2" y="2167" width="325.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="2180" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.1 Join scheduled Scrum / review meeting</text>
+<line x1="682.0" y1="2227" x2="1011.0" y2="2227" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="737.9" y="2205" width="219.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="2218" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.2 Request meeting session</text>
+<line x1="1027.0" y1="2265" x2="1681.0" y2="2265" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1371.2" y="2243" width="287.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="2256" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.3 Connect Jitsi Meet (WebRTC) room</text>
+<line x1="1683.0" y1="2303" x2="1029.0" y2="2303" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1333.2" y="2281" width="363.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="2294" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.4 Session URL / AI Meeting Summarizer output</text>
+<line x1="1027.0" y1="2341" x2="1331.0" y2="2341" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1017.2" y="2319" width="325.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="2332" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.5 Fetch approved summary &amp; action items</text>
+<line x1="1333.0" y1="2379" x2="1029.0" y2="2379" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1021.0" y="2357" width="318.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="2370" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.6 Saved meeting minutes &amp; action items</text>
+<line x1="1013.0" y1="2417" x2="684.0" y2="2417" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="718.9" y="2395" width="257.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="2408" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.7 Meeting room / saved summary</text>
+<line x1="668.0" y1="2455" x2="304.0" y2="2455" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="341.2" y="2433" width="287.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="2446" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">7.8 Join meeting &amp; view action items</text>
+<line x1="36" y1="2491" x2="1784" y2="2491" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="2517" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">8. Milestones, Invoices</text>
+<text x="42" y="2538" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   &amp; Earnings</text>
+<rect x="288.0" y="2505" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="2505" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="2543" width="14" height="134" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="2581" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="2515" x2="666.0" y2="2515" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="326.0" y="2493" width="318.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="2506" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">8.1 View milestones, invoices &amp; earnings</text>
+<line x1="682.0" y1="2553" x2="1011.0" y2="2553" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="699.9" y="2531" width="295.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="2544" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">8.2 Request payment &amp; invoice records</text>
+<line x1="1027.0" y1="2591" x2="1331.0" y2="2591" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1024.8" y="2569" width="310.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="2582" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">8.3 Retrieve paid milestones &amp; invoices</text>
+<line x1="1333.0" y1="2629" x2="1029.0" y2="2629" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1074.2" y="2607" width="211.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="2620" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">8.4 Payment &amp; invoice data</text>
+<line x1="1013.0" y1="2667" x2="684.0" y2="2667" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="726.5" y="2645" width="242.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="2658" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">8.5 Earnings &amp; invoice details</text>
+<line x1="668.0" y1="2705" x2="304.0" y2="2705" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="322.2" y="2683" width="325.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="2696" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">8.6 Display earnings (released by Client)</text>
+<line x1="36" y1="2741" x2="1784" y2="2741" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="2767" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">9. Messaging &amp;</text>
+<text x="42" y="2788" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">   File Sharing</text>
+<rect x="288.0" y="2755" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="2755" width="14" height="210" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="2793" width="14" height="134" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="2831" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="2765" x2="666.0" y2="2765" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="326.0" y="2743" width="318.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="2756" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">9.1 Send message / attach file to Client</text>
+<line x1="682.0" y1="2803" x2="1011.0" y2="2803" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="703.7" y="2781" width="287.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="2794" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">9.2 Message payload &amp; multipart file</text>
+<line x1="1027.0" y1="2841" x2="1331.0" y2="2841" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1051.4" y="2819" width="257.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="2832" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">9.3 Save message &amp; file metadata</text>
+<line x1="1333.0" y1="2879" x2="1029.0" y2="2879" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1125.0" y="2857" width="110.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="2870" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">9.4 Saved</text>
+<line x1="1013.0" y1="2917" x2="684.0" y2="2917" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="768.3" y="2895" width="158.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="2908" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">9.5 Delivery status</text>
+<line x1="668.0" y1="2955" x2="304.0" y2="2955" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="390.6" y="2933" width="188.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="2946" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">9.6 Message &amp; file sent</text>
+<line x1="36" y1="2991" x2="1784" y2="2991" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="3017" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">10. Notifications &amp;</text>
+<text x="42" y="3038" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">    Alerts</text>
+<rect x="288.0" y="3119" width="14" height="20" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="3081" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="3005" width="14" height="96" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="3005" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="1027.0" y1="3015" x2="1331.0" y2="3015" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="964.0" y="2993" width="432.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="3006" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">10.1 Create notification (task, meeting, risk, payment)</text>
+<line x1="1333.0" y1="3053" x2="1029.0" y2="3053" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1085.6" y="3031" width="188.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="3044" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">10.2 Notification saved</text>
+<line x1="1013.0" y1="3091" x2="684.0" y2="3091" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="726.5" y="3069" width="242.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="3082" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">10.3 Push notification / alert</text>
+<line x1="668.0" y1="3129" x2="304.0" y2="3129" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="383.0" y="3107" width="204.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="3120" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">10.4 Display notification</text>
+<line x1="36" y1="3165" x2="1784" y2="3165" stroke="#cbd5e1" stroke-width="1.3" stroke-dasharray="6,4"/>
+<text x="42" y="3191" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">11. KYC, Portfolio</text>
+<text x="42" y="3212" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">    Analysis &amp;</text>
+<text x="42" y="3233" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#111827">    Trust Badge</text>
+<rect x="288.0" y="3179" width="14" height="286" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="288.0" y="3597" width="14" height="20" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="668.0" y="3179" width="14" height="438" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1013.0" y="3217" width="14" height="362" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="3331" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1333.0" y="3483" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<rect x="1683.0" y="3255" width="14" height="58" fill="#ffffff" stroke="#1f2937" stroke-width="1.6"/>
+<line x1="302.0" y1="3189" x2="666.0" y2="3189" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="322.2" y="3167" width="325.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="3180" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.1 Submit KYC &amp; portfolio / GitHub link</text>
+<line x1="682.0" y1="3227" x2="1011.0" y2="3227" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="699.9" y="3205" width="295.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="3218" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.2 Multipart upload &amp; portfolio URL</text>
+<line x1="1027.0" y1="3265" x2="1681.0" y2="3265" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1348.4" y="3243" width="333.2" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="3256" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.3 Analyze GitHub, designs &amp; credentials</text>
+<line x1="1683.0" y1="3303" x2="1029.0" y2="3303" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1371.2" y="3281" width="287.6" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1515.0" y="3294" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.4 Portfolio summary &amp; flag status</text>
+<line x1="1027.0" y1="3341" x2="1331.0" y2="3341" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="1021.0" y="3319" width="318.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="3332" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.5 Save KYC, analysis &amp; Pending status</text>
+<line x1="1333.0" y1="3379" x2="1029.0" y2="3379" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1097.0" y="3357" width="166.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="3370" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.6 Saved / Pending</text>
+<line x1="1013.0" y1="3417" x2="684.0" y2="3417" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="745.5" y="3395" width="204.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="3408" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.7 Verification pending</text>
+<line x1="668.0" y1="3455" x2="304.0" y2="3455" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="386.8" y="3433" width="196.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="3446" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.8 Show pending status</text>
+<line x1="1027.0" y1="3493" x2="1331.0" y2="3493" stroke="#1f2937" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="986.8" y="3471" width="386.4" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="3484" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.9 Update verification &amp; Trust Badge (by Admin)</text>
+<line x1="1333.0" y1="3531" x2="1029.0" y2="3531" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="1097.0" y="3509" width="166.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="1180.0" y="3522" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.10 Status updated</text>
+<line x1="1013.0" y1="3569" x2="684.0" y2="3569" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="669.5" y="3547" width="356.0" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="847.5" y="3560" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.11 Final verification &amp; Trust Badge status</text>
+<line x1="668.0" y1="3607" x2="304.0" y2="3607" stroke="#1f2937" stroke-width="1.7" stroke-dasharray="7,4" marker-end="url(#arrow-dashed)"/>
+<rect x="295.6" y="3585" width="378.8" height="17" rx="3" fill="#ffffff" fill-opacity="0.95"/>
+<text x="485.0" y="3598" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="500" fill="#111827">11.12 Verified / Trust Badge granted or Rejected</text>
+</svg>

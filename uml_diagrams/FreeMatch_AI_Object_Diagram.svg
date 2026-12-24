@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3420" height="2160" viewBox="0 0 3420 2160">
+<rect x="0" y="0" width="3420" height="2160" fill="#ffffff"/>
+<text x="1710.0" y="54" text-anchor="middle" font-family="Georgia, Cambria, serif" font-size="36" font-weight="700" fill="#111827">FreeMatch AI - Object Diagram</text>
+<line x1="1100" y1="223.0" x2="1235" y2="223.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1119.9" y="213.0" width="95.2" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1167.5" y="227.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">has profile</text>
+<path d="M 892.5 125.0 L 892.5 90.0 L 1992.5 90.0 L 1992.5 125.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1394.9" y="80" width="95.2" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1442.5" y="94" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">analyzed by</text>
+<line x1="2750" y1="183.0" x2="2885" y2="183.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="2790.5" y="173.0" width="54.0" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="2817.5" y="187.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">has</text>
+<path d="M 2750.0 213.0 L 2792.5 213.0 L 2792.5 325.0 L 2885.0 325.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="2800.5" y="315.0" width="54.0" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="2827.5" y="329.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">has</text>
+<line x1="550" y1="723.0" x2="685" y2="723.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="584.3" y="713.0" width="66.4" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="617.5" y="727.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">matches</text>
+<line x1="1100" y1="723.0" x2="1235" y2="723.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1140.5" y="713.0" width="54.0" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1167.5" y="727.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">ranks</text>
+<line x1="1650" y1="723.0" x2="1785" y2="723.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1690.5" y="713.0" width="54.0" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1717.5" y="727.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">hires</text>
+<line x1="2200" y1="713.0" x2="2335" y2="713.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="2230.7" y="703.0" width="73.6" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="2267.5" y="717.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">contains</text>
+<line x1="2750" y1="713.0" x2="2885" y2="713.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="2777.1" y="703.0" width="80.8" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="2817.5" y="717.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">generates</text>
+<path d="M 412.5 625.0 L 412.5 588.0 L 1372.5 588.0 L 1372.5 625.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="865.5" y="578" width="54.0" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="892.5" y="592" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">has</text>
+<line x1="342.5" y1="321" x2="342.5" y2="625" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="309.3" y="463.0" width="66.4" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="342.5" y="477.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">creates</text>
+<line x1="1442.5" y1="321" x2="1442.5" y2="625" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1409.3" y="463.0" width="66.4" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1442.5" y="477.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">submits</text>
+<line x1="342.5" y1="861" x2="342.5" y2="1135" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="294.9" y="988.0" width="95.2" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="342.5" y="1002.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">assigned to</text>
+<line x1="3092.5" y1="881" x2="3092.5" y2="1135" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="3044.9" y="998.0" width="95.2" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="3092.5" y="1012.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">screened by</text>
+<line x1="550" y1="1223.0" x2="685" y2="1223.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="584.3" y="1213.0" width="66.4" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="617.5" y="1227.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">manages</text>
+<line x1="1100" y1="1243.0" x2="1235" y2="1243.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1130.7" y="1233.0" width="73.6" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1167.5" y="1247.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">includes</text>
+<path d="M 432.5 861.0 L 432.5 985.0 L 1932.5 985.0 L 1932.5 1135.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1022.1" y="975" width="80.8" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1062.5" y="989" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">schedules</text>
+<path d="M 962.5 1351.0 L 962.5 1413.0 L 2542.5 1413.0 L 2542.5 1331.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1952.1" y="1403" width="80.8" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1992.5" y="1417" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">evaluates</text>
+<path d="M 135.0 253.0 L 64.0 253.0 L 64.0 1708.0 L 135.0 1708.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="37.0" y="950" width="54.0" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="64" y="964" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">sends</text>
+<path d="M 1235.0 297.0 L 1126.0 297.0 L 1126.0 1698.0 L 1100.0 1698.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1089.2" y="1515" width="73.6" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1126" y="1529" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">receives</text>
+<path d="M 1650.0 297.0 L 1762.0 297.0 L 1762.0 1698.0 L 1785.0 1698.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="1728.8" y="1515" width="66.4" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="1762" y="1529" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">uploads</text>
+<path d="M 135.0 297.0 L 30.0 297.0 L 30.0 2065.0 L 1442.5 2065.0 L 1442.5 1816.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="753.0" y="2055" width="54.0" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="780" y="2069" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">gives</text>
+<line x1="2200" y1="1688.0" x2="2335" y2="1688.0" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="2230.7" y="1678.0" width="73.6" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="2267.5" y="1692.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">verifies</text>
+<path d="M 2750.0 1688.0 L 3092.5 1688.0 L 3092.5 1331.0" fill="none" stroke="#1f2937" stroke-width="1.7"/>
+<rect x="3059.3" y="1678.0" width="66.4" height="20" rx="4" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.8"/><text x="3092.5" y="1692.0" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="600" fill="#111827">reviews</text>
+<rect x="135" y="125" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="135" y1="161" x2="550" y2="161" stroke="#1f2937" stroke-width="1.8"/>
+<text x="342.5" y="149" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">user1 : tbl_users (Client)</text>
+<text x="147" y="185" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 1</text>
+<text x="147" y="205" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">name = &quot;Keerthana M&quot;</text>
+<text x="147" y="225" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">email = &quot;keerthana@gmail.com&quot;</text>
+<text x="147" y="245" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">role = &quot;client&quot;</text>
+<text x="147" y="265" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">profile_image = &quot;client.jpg&quot;</text>
+<text x="147" y="285" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;active&quot;</text>
+<text x="147" y="305" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">created_at = &quot;2026-06-01&quot;</text>
+<rect x="685" y="125" width="415" height="236" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="685" y1="161" x2="1100" y2="161" stroke="#1f2937" stroke-width="1.8"/>
+<text x="892.5" y="149" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">profile1 : tbl_freelancer_profile</text>
+<text x="697" y="185" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">profile_id = 1</text>
+<text x="697" y="205" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 2</text>
+<text x="697" y="225" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">title = &quot;Web Developer&quot;</text>
+<text x="697" y="245" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">skills = &quot;HTML, CSS, React, Django&quot;</text>
+<text x="697" y="265" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">experience = &quot;2 years&quot;</text>
+<text x="697" y="285" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">hourly_rate = 500</text>
+<text x="697" y="305" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">location = &quot;Kochi&quot;</text>
+<text x="697" y="325" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">github_url = &quot;github.com/rahuls&quot;</text>
+<text x="697" y="345" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">trust_badge = true</text>
+<rect x="1235" y="125" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1235" y1="161" x2="1650" y2="161" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1442.5" y="149" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">user2 : tbl_users (Freelancer)</text>
+<text x="1247" y="185" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 2</text>
+<text x="1247" y="205" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">name = &quot;Rahul S&quot;</text>
+<text x="1247" y="225" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">email = &quot;rahul@gmail.com&quot;</text>
+<text x="1247" y="245" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">role = &quot;freelancer&quot;</text>
+<text x="1247" y="265" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">profile_image = &quot;freelancer.jpg&quot;</text>
+<text x="1247" y="285" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;active&quot;</text>
+<text x="1247" y="305" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">created_at = &quot;2026-06-02&quot;</text>
+<rect x="1785" y="125" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1785" y1="161" x2="2200" y2="161" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1992.5" y="149" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">portfolio1 : tbl_portfolio_analysis</text>
+<text x="1797" y="185" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">analysis_id = 1</text>
+<text x="1797" y="205" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">profile_id = 1</text>
+<text x="1797" y="225" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">github_summary = &quot;24 repos (React/Django)&quot;</text>
+<text x="1797" y="245" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">copy_flag = false</text>
+<text x="1797" y="265" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">credential_verified = true</text>
+<text x="1797" y="285" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">trust_badge_status = &quot;Verified&quot;</text>
+<text x="1797" y="305" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">analyzed_at = &quot;2026-06-03&quot;</text>
+<rect x="2335" y="125" width="415" height="116" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2335" y1="161" x2="2750" y2="161" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2542.5" y="149" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">cat1 : tbl_skill_category</text>
+<text x="2347" y="185" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">category_id = 1</text>
+<text x="2347" y="205" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">category_name = &quot;Web Development&quot;</text>
+<text x="2347" y="225" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">description = &quot;Web related skills&quot;</text>
+<rect x="135" y="625" width="415" height="236" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="135" y1="661" x2="550" y2="661" stroke="#1f2937" stroke-width="1.8"/>
+<text x="342.5" y="649" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">project1 : tbl_project</text>
+<text x="147" y="685" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="147" y="705" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">client_id = 1</text>
+<text x="147" y="725" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">scrum_master_id = 3</text>
+<text x="147" y="745" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">title = &quot;Restaurant Website&quot;</text>
+<text x="147" y="765" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">budget = 10000</text>
+<text x="147" y="785" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">recommended_budget = 9500</text>
+<text x="147" y="805" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">timeline = &quot;2 months&quot;</text>
+<text x="147" y="825" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">ai_clarity_summary = &quot;Clear scope&quot;</text>
+<text x="147" y="845" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Active&quot;</text>
+<rect x="685" y="625" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="685" y1="661" x2="1100" y2="661" stroke="#1f2937" stroke-width="1.8"/>
+<text x="892.5" y="649" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">match1 : tbl_ai_skill_match</text>
+<text x="697" y="685" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">match_id = 1</text>
+<text x="697" y="705" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="697" y="725" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">freelancer_id = 2</text>
+<text x="697" y="745" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">extracted_skills = &quot;React, Django&quot;</text>
+<text x="697" y="765" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">compatibility_score = 92.5</text>
+<text x="697" y="785" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">rank_position = 1</text>
+<text x="697" y="805" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">relevance_summary = &quot;Top skill match&quot;</text>
+<rect x="1235" y="625" width="415" height="236" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1235" y1="661" x2="1650" y2="661" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1442.5" y="649" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">proposal1 : tbl_proposal</text>
+<text x="1247" y="685" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">proposal_id = 1</text>
+<text x="1247" y="705" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="1247" y="725" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">freelancer_id = 2</text>
+<text x="1247" y="745" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">bid_amount = 9000</text>
+<text x="1247" y="765" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">delivery_time = &quot;2 months&quot;</text>
+<text x="1247" y="785" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">ai_relevance_note = &quot;92.5% match&quot;</text>
+<text x="1247" y="805" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">is_spam_flagged = false</text>
+<text x="1247" y="825" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Accepted&quot;</text>
+<text x="1247" y="845" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">submitted_at = &quot;2026-06-06&quot;</text>
+<rect x="1785" y="625" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1785" y1="661" x2="2200" y2="661" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1992.5" y="649" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">contract1 : tbl_contract</text>
+<text x="1797" y="685" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">contract_id = 1</text>
+<text x="1797" y="705" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="1797" y="725" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">client_id = 1</text>
+<text x="1797" y="745" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">freelancer_id = 2</text>
+<text x="1797" y="765" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">start_date = &quot;2026-06-10&quot;</text>
+<text x="1797" y="785" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">end_date = &quot;2026-08-10&quot;</text>
+<text x="1797" y="805" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Active&quot;</text>
+<rect x="2335" y="625" width="415" height="176" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2335" y1="661" x2="2750" y2="661" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2542.5" y="649" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">milestone1 : tbl_milestone</text>
+<text x="2347" y="685" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">milestone_id = 1</text>
+<text x="2347" y="705" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">contract_id = 1</text>
+<text x="2347" y="725" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">title = &quot;UI Development&quot;</text>
+<text x="2347" y="745" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">amount = 3000</text>
+<text x="2347" y="765" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">due_date = &quot;2026-06-30&quot;</text>
+<text x="2347" y="785" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Completed&quot;</text>
+<rect x="2885" y="625" width="415" height="256" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2885" y1="661" x2="3300" y2="661" stroke="#1f2937" stroke-width="1.8"/>
+<text x="3092.5" y="649" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">payment1 : tbl_payment</text>
+<text x="2897" y="685" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">payment_id = 1</text>
+<text x="2897" y="705" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">contract_id = 1</text>
+<text x="2897" y="725" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">milestone_id = 1</text>
+<text x="2897" y="745" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">payer_id = 1</text>
+<text x="2897" y="765" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">payee_id = 2</text>
+<text x="2897" y="785" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">amount = 3000</text>
+<text x="2897" y="805" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">invoice_no = &quot;INV-1001&quot;</text>
+<text x="2897" y="825" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">payment_method = &quot;UPI&quot;</text>
+<text x="2897" y="845" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">is_flagged = false</text>
+<text x="2897" y="865" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Released&quot;</text>
+<rect x="135" y="1135" width="415" height="176" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="135" y1="1171" x2="550" y2="1171" stroke="#1f2937" stroke-width="1.8"/>
+<text x="342.5" y="1159" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">user3 : tbl_users (Scrum Master)</text>
+<text x="147" y="1195" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 3</text>
+<text x="147" y="1215" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">name = &quot;Anjali Nair&quot;</text>
+<text x="147" y="1235" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">email = &quot;anjali.sm@freematch.ai&quot;</text>
+<text x="147" y="1255" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">role = &quot;scrum_master&quot;</text>
+<text x="147" y="1275" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;active&quot;</text>
+<text x="147" y="1295" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">created_at = &quot;2026-06-01&quot;</text>
+<rect x="685" y="1135" width="415" height="216" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="685" y1="1171" x2="1100" y2="1171" stroke="#1f2937" stroke-width="1.8"/>
+<text x="892.5" y="1159" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">sprint1 : tbl_sprint</text>
+<text x="697" y="1195" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">sprint_id = 1</text>
+<text x="697" y="1215" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="697" y="1235" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">scrum_master_id = 3</text>
+<text x="697" y="1255" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">title = &quot;Sprint 1 - Core UI&quot;</text>
+<text x="697" y="1275" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">objective = &quot;Deliver responsive UI&quot;</text>
+<text x="697" y="1295" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">start_date = &quot;2026-06-10&quot;</text>
+<text x="697" y="1315" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">end_date = &quot;2026-06-24&quot;</text>
+<text x="697" y="1335" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Active&quot;</text>
+<rect x="1235" y="1135" width="415" height="236" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1235" y1="1171" x2="1650" y2="1171" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1442.5" y="1159" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">task1 : tbl_task</text>
+<text x="1247" y="1195" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">task_id = 1</text>
+<text x="1247" y="1215" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">sprint_id = 1</text>
+<text x="1247" y="1235" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="1247" y="1255" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">assigned_to = 2</text>
+<text x="1247" y="1275" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">title = &quot;Create Home Page&quot;</text>
+<text x="1247" y="1295" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">priority = &quot;High&quot;</text>
+<text x="1247" y="1315" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Done&quot;</text>
+<text x="1247" y="1335" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">deadline = &quot;2026-06-20&quot;</text>
+<text x="1247" y="1355" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">is_blocked = false</text>
+<rect x="1785" y="1135" width="415" height="216" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1785" y1="1171" x2="2200" y2="1171" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1992.5" y="1159" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">meeting1 : tbl_meeting</text>
+<text x="1797" y="1195" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">meeting_id = 1</text>
+<text x="1797" y="1215" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="1797" y="1235" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">host_id = 3</text>
+<text x="1797" y="1255" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">meeting_url = &quot;meet.jit.si/fm-proj-1&quot;</text>
+<text x="1797" y="1275" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">scheduled_at = &quot;2026-06-18 10:00&quot;</text>
+<text x="1797" y="1295" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">ai_summary = &quot;UI approved; API next&quot;</text>
+<text x="1797" y="1315" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">action_items = &quot;Menu page by Fri&quot;</text>
+<text x="1797" y="1335" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">is_approved = true</text>
+<rect x="2335" y="1135" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2335" y1="1171" x2="2750" y2="1171" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2542.5" y="1159" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">risk1 : tbl_ai_risk_report</text>
+<text x="2347" y="1195" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">risk_id = 1</text>
+<text x="2347" y="1215" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="2347" y="1235" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">sprint_id = 1</text>
+<text x="2347" y="1255" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">planned_progress = 80.0</text>
+<text x="2347" y="1275" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">actual_progress = 85.0</text>
+<text x="2347" y="1295" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">delay_risk_score = 12.0</text>
+<text x="2347" y="1315" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">alert_message = &quot;On schedule&quot;</text>
+<rect x="2885" y="1135" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2885" y1="1171" x2="3300" y2="1171" stroke="#1f2937" stroke-width="1.8"/>
+<text x="3092.5" y="1159" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">alert1 : tbl_fraud_alert</text>
+<text x="2897" y="1195" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">alert_id = 1</text>
+<text x="2897" y="1215" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 4</text>
+<text x="2897" y="1235" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">target_type = &quot;proposal&quot;</text>
+<text x="2897" y="1255" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">target_id = 12</text>
+<text x="2897" y="1275" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">risk_reason = &quot;Repetitive spam text&quot;</text>
+<text x="2897" y="1295" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Resolved&quot;</text>
+<text x="2897" y="1315" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">reviewed_by = 5</text>
+<rect x="135" y="1600" width="415" height="216" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="135" y1="1636" x2="550" y2="1636" stroke="#1f2937" stroke-width="1.8"/>
+<text x="342.5" y="1624" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">message1 : tbl_message</text>
+<text x="147" y="1660" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">message_id = 1</text>
+<text x="147" y="1680" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">sender_id = 1</text>
+<text x="147" y="1700" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">receiver_id = 2</text>
+<text x="147" y="1720" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="147" y="1740" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">message = &quot;Please start on UI&quot;</text>
+<text x="147" y="1760" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">attachment_path = &quot;wireframe.pdf&quot;</text>
+<text x="147" y="1780" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">sent_at = &quot;2026-06-10&quot;</text>
+<text x="147" y="1800" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">is_read = &quot;Yes&quot;</text>
+<rect x="685" y="1600" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="685" y1="1636" x2="1100" y2="1636" stroke="#1f2937" stroke-width="1.8"/>
+<text x="892.5" y="1624" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">notification1 : tbl_notification</text>
+<text x="697" y="1660" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">notification_id = 1</text>
+<text x="697" y="1680" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 2</text>
+<text x="697" y="1700" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">title = &quot;Project Assigned&quot;</text>
+<text x="697" y="1720" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">message = &quot;Hired for Restaurant Site&quot;</text>
+<text x="697" y="1740" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">alert_type = &quot;project&quot;</text>
+<text x="697" y="1760" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">is_read = &quot;No&quot;</text>
+<text x="697" y="1780" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">created_at = &quot;2026-06-10&quot;</text>
+<rect x="1235" y="1600" width="415" height="216" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1235" y1="1636" x2="1650" y2="1636" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1442.5" y="1624" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">review1 : tbl_review</text>
+<text x="1247" y="1660" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">review_id = 1</text>
+<text x="1247" y="1680" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">project_id = 1</text>
+<text x="1247" y="1700" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">from_user_id = 1</text>
+<text x="1247" y="1720" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">to_user_id = 2</text>
+<text x="1247" y="1740" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">rating = 5</text>
+<text x="1247" y="1760" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">comment = &quot;Great work!&quot;</text>
+<text x="1247" y="1780" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">is_fake_flagged = false</text>
+<text x="1247" y="1800" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">review_date = &quot;2026-08-10&quot;</text>
+<rect x="1785" y="1600" width="415" height="196" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="1785" y1="1636" x2="2200" y2="1636" stroke="#1f2937" stroke-width="1.8"/>
+<text x="1992.5" y="1624" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">doc1 : tbl_document_verification</text>
+<text x="1797" y="1660" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">doc_id = 1</text>
+<text x="1797" y="1680" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 2</text>
+<text x="1797" y="1700" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">document_type = &quot;ID Proof&quot;</text>
+<text x="1797" y="1720" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">document_path = &quot;aadhaar.pdf&quot;</text>
+<text x="1797" y="1740" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;Verified&quot;</text>
+<text x="1797" y="1760" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">submitted_at = &quot;2026-06-03&quot;</text>
+<text x="1797" y="1780" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">reviewed_at = &quot;2026-06-04&quot;</text>
+<rect x="2335" y="1600" width="415" height="176" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2335" y1="1636" x2="2750" y2="1636" stroke="#1f2937" stroke-width="1.8"/>
+<text x="2542.5" y="1624" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">user4 : tbl_users (Admin)</text>
+<text x="2347" y="1660" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">user_id = 5</text>
+<text x="2347" y="1680" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">name = &quot;Admin User&quot;</text>
+<text x="2347" y="1700" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">email = &quot;admin@freematch.ai&quot;</text>
+<text x="2347" y="1720" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">role = &quot;admin&quot;</text>
+<text x="2347" y="1740" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">status = &quot;active&quot;</text>
+<text x="2347" y="1760" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">created_at = &quot;2026-05-01&quot;</text>
+<rect x="2885" y="125" width="415" height="116" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2885" y1="161" x2="3300" y2="161" stroke="#1f2937" stroke-width="1.8"/>
+<text x="3092.5" y="149" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">skill1 : tbl_skills</text>
+<text x="2897" y="185" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">skill_id = 1</text>
+<text x="2897" y="205" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">category_id = 1</text>
+<text x="2897" y="225" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">skill_name = &quot;React&quot;</text>
+<rect x="2885" y="267" width="415" height="116" fill="#ffffff" stroke="#1f2937" stroke-width="2"/>
+<line x1="2885" y1="303" x2="3300" y2="303" stroke="#1f2937" stroke-width="1.8"/>
+<text x="3092.5" y="291" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15.5" font-weight="700" text-decoration="underline" fill="#111827">skill2 : tbl_skills</text>
+<text x="2897" y="327" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">skill_id = 2</text>
+<text x="2897" y="347" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">category_id = 1</text>
+<text x="2897" y="367" font-family="Consolas, Segoe UI, monospace" font-size="12.5" font-weight="500" fill="#111827">skill_name = &quot;Django&quot;</text>
+</svg>
