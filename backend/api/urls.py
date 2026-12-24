@@ -122,5 +122,13 @@ urlpatterns = [
     path('meetings/<int:meeting_id>/minutes/', views.meeting_minutes_api, name='meeting_minutes_api'),
     path('meetings/<int:meeting_id>/action-items/', views.meeting_action_items_api, name='meeting_action_items_api'),
     path('meetings/<int:meeting_id>/action-items/<int:item_id>/', views.meeting_action_item_detail_api, name='meeting_action_item_detail_api'),
+
+    # PHASE 2 - STAGE 6: SCRUM MASTER REPORTS, ANALYTICS & PDF ROUTES
+    path('scrum-master/projects/<str:project_id>/reports/summary/', views.scrum_master_project_report_summary_api, name='scrum_master_project_report_summary_api'),
+    path('scrum-master/projects/<str:project_id>/reports/sprints/', views.scrum_master_sprint_report_api, name='scrum_master_sprint_report_api'),
+    path('scrum-master/projects/<str:project_id>/reports/tasks/', views.scrum_master_task_analytics_api, name='scrum_master_task_analytics_api'),
+    path('scrum-master/projects/<str:project_id>/reports/freelancers/', views.scrum_master_freelancer_report_api, name='scrum_master_freelancer_report_api'),
+    path('scrum-master/projects/<str:project_id>/reports/trends/', views.scrum_master_activity_trends_api, name='scrum_master_activity_trends_api'),
+    path('scrum-master/projects/<str:project_id>/reports/pdf/', views.scrum_master_report_pdf_api, name='scrum_master_report_pdf_api'),
 ]
 

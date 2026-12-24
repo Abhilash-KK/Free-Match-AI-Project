@@ -11256,6 +11256,799 @@ def meeting_action_item_detail_api(request, meeting_id, item_id):
 
 
 # ==============================================================================
+# PHASE 2 - STAGE 6: SCRUM MASTER REPORTS, ANALYTICS & PDF GENERATION APIS
+# ==============================================================================
+
+def _parse_report_filters(request, proj):
+    """
+    Validate and parse Stage 6 report filters strictly from query parameters.
+    Returns (filters_dict, error_response_or_None).
+    """
+    sprint_raw = (request.GET.get('sprint_id') or 'all').strip()
+    fl_raw = (request.GET.get('freelancer_id') or 'all').strip()
+    status_raw = (request.GET.get('status') or 'all').strip()
+    priority_raw = (request.GET.get('priority') or 'all').strip()
+    start_raw = (request.GET.get('start_date') or '').strip()
+    end_raw = (request.GET.get('end_date') or '').strip()
+
+    sprint_id = None
+    if sprint_raw and sprint_raw.lower() != 'all':
+        if not sprint_raw.isdigit() or not Sprint.objects.filter(id=int(sprint_raw), project=proj).exists():
+            return None, Response(
+                {"error": "Selected sprint does not belong to this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        sprint_id = int(sprint_raw)
+
+    freelancer_id = None
+    if fl_raw and fl_raw.lower() != 'all':
+        if not fl_raw.isdigit() or int(fl_raw) not in _get_contracted_freelancer_ids(proj):
+            return None, Response(
+                {"error": "Selected freelancer is not contracted on this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        freelancer_id = int(fl_raw)
+
+    task_status = None
+    if status_raw and status_raw.lower() != 'all':
+        matched = next((s for s in VALID_SCRUM_TASK_STATUSES if s.lower() == status_raw.lower()), None)
+        if not matched:
+            return None, Response(
+                {"error": f"Invalid task status filter. Must be one of: {', '.join(VALID_SCRUM_TASK_STATUSES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        task_status = matched
+
+    priority = None
+    if priority_raw and priority_raw.lower() != 'all':
+        matched_p = next((p for p in VALID_SCRUM_TASK_PRIORITIES if p.lower() == priority_raw.lower()), None)
+        if not matched_p:
+            return None, Response(
+                {"error": f"Invalid priority filter. Must be one of: {', '.join(VALID_SCRUM_TASK_PRIORITIES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        priority = matched_p
+
+    start_date = None
+    if start_raw:
+        start_date = _parse_date_field(start_raw)
+        if not start_date:
+            return None, Response(
+                {"error": "Invalid start_date format. Expected YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    end_date = None
+    if end_raw:
+        end_date = _parse_date_field(end_raw)
+        if not end_date:
+            return None, Response(
+                {"error": "Invalid end_date format. Expected YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    if start_date and end_date and end_date < start_date:
+        return None, Response(
+            {"error": "end_date cannot be earlier than start_date."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return {
+        "sprint_id": sprint_id,
+        "freelancer_id": freelancer_id,
+        "status": task_status,
+        "priority": priority,
+        "start_date": start_date,
+        "end_date": end_date,
+    }, None
+
+
+def _task_matches_filters(task, filters):
+    """Apply Stage 6 task filters deterministically."""
+    if filters['sprint_id'] is not None and task.sprint_id != filters['sprint_id']:
+        return False
+    if filters['freelancer_id'] is not None and task.assigned_freelancer_id != filters['freelancer_id']:
+        return False
+    if filters['status'] is not None and task.status != filters['status']:
+        return False
+    if filters['priority'] is not None and task.priority != filters['priority']:
+        return False
+    if filters['start_date'] or filters['end_date']:
+        ref_date = task.due_date if task.due_date else localtime(task.created_at).date()
+        if filters['start_date'] and ref_date < filters['start_date']:
+            return False
+        if filters['end_date'] and ref_date > filters['end_date']:
+            return False
+    return True
+
+
+def _build_scrum_master_project_report(proj, assignment, filters):
+    """
+    Build canonical factual report data strictly from DB models for an assigned project.
+    Never modifies Phase 1 milestones/payments or fabricates metrics.
+    """
+    today = timezone.localdate()
+    contracts = list(_get_project_contracts(proj))
+    team = _get_project_team_members(proj, contracts)
+    effective_budget = _resolve_effective_project_budget(proj)
+
+    # Milestones (read-only)
+    milestones_out = []
+    if contracts:
+        for cm in ContractMilestone.objects.filter(contract__in=contracts).select_related('contract').order_by('milestone_number'):
+            milestones_out.append({
+                "id": cm.id,
+                "contract_id": cm.contract.contract_id or f"CONTRACT-{cm.contract_id}",
+                "milestone_number": cm.milestone_number,
+                "title": cm.title,
+                "amount": cm.amount,
+                "due_date": cm.due_date or '',
+                "status": cm.status,
+            })
+
+    # Sprints
+    sprints_qs = Sprint.objects.filter(project=proj).order_by('start_date', 'id')
+    all_sprints = list(sprints_qs)
+    filtered_sprints = []
+    for sp in all_sprints:
+        if filters['sprint_id'] is not None and sp.id != filters['sprint_id']:
+            continue
+        if filters['start_date'] and sp.end_date < filters['start_date']:
+            continue
+        if filters['end_date'] and sp.start_date > filters['end_date']:
+            continue
+        filtered_sprints.append(sp)
+
+    # Scrum Tasks
+    all_tasks = list(
+        ScrumTask.objects.filter(project=proj)
+        .select_related('sprint', 'assigned_freelancer', 'created_by')
+        .prefetch_related('updates', 'updates__author')
+        .order_by('due_date', '-created_at')
+    )
+    filtered_tasks = [t for t in all_tasks if _task_matches_filters(t, filters)]
+
+    # Task Analytics & Status / Priority distributions
+    task_counts = _compute_scrum_task_overview(filtered_tasks)
+    pending_count = (
+        task_counts['todo']
+        + task_counts['in_progress']
+        + task_counts['under_review']
+        + task_counts['blocked']
+    )
+    scrum_completion_pct = (
+        int(round((task_counts['done'] / task_counts['total']) * 100))
+        if task_counts['total'] > 0
+        else 0
+    )
+
+    status_distribution = [
+        {"label": st, "count": sum(1 for t in filtered_tasks if t.status == st)}
+        for st in VALID_SCRUM_TASK_STATUSES
+    ]
+    priority_distribution = [
+        {"label": pri, "count": sum(1 for t in filtered_tasks if t.priority == pri)}
+        for pri in VALID_SCRUM_TASK_PRIORITIES
+    ]
+
+    # Sprint Performance list
+    tasks_by_sprint = {}
+    for t in filtered_tasks:
+        tasks_by_sprint.setdefault(t.sprint_id, []).append(t)
+
+    sprint_reports = []
+    for sp in filtered_sprints:
+        sp_tasks = tasks_by_sprint.get(sp.id, [])
+        sp_counts = _compute_scrum_task_overview(sp_tasks)
+        sp_total = sp_counts['total']
+        sp_pct = int(round((sp_counts['done'] / sp_total) * 100)) if sp_total > 0 else 0
+        completed_in_period = 0
+        for t in sp_tasks:
+            if t.status == 'Done' and t.updated_at:
+                upd_d = localtime(t.updated_at).date()
+                if sp.start_date <= upd_d <= sp.end_date:
+                    completed_in_period += 1
+
+        sprint_reports.append({
+            "id": sp.id,
+            "name": sp.name,
+            "objective": sp.objective,
+            "start_date": sp.start_date.isoformat(),
+            "end_date": sp.end_date.isoformat(),
+            "status": sp.status,
+            "total_tasks": sp_total,
+            "completed_tasks": sp_counts['done'],
+            "todo_tasks": sp_counts['todo'],
+            "in_progress_tasks": sp_counts['in_progress'],
+            "under_review_tasks": sp_counts['under_review'],
+            "blocked_tasks": sp_counts['blocked'],
+            "overdue_tasks": sp_counts['overdue'],
+            "completion_percentage": sp_pct,
+            "tasks_completed_in_period": completed_in_period,
+        })
+
+    sprint_summary = {
+        "total_sprints": len(filtered_sprints),
+        "planned_sprints": sum(1 for s in filtered_sprints if s.status == 'Planned'),
+        "active_sprints": sum(1 for s in filtered_sprints if s.status == 'Active'),
+        "completed_sprints": sum(1 for s in filtered_sprints if s.status == 'Completed'),
+        "cancelled_sprints": sum(1 for s in filtered_sprints if s.status == 'Cancelled'),
+    }
+
+    sprint_wise_completion = [
+        {
+            "sprint_id": sr['id'],
+            "sprint_name": sr['name'],
+            "total": sr['total_tasks'],
+            "completed": sr['completed_tasks'],
+            "completion_percentage": sr['completion_percentage'],
+        }
+        for sr in sprint_reports
+    ]
+
+    # Freelancer Task Performance (strictly contracted freelancers on proj)
+    freelancer_reports = []
+    for fl in team['freelancers']:
+        fl_id = fl.get('id')
+        if not fl_id:
+            continue
+        if filters['freelancer_id'] is not None and fl_id != filters['freelancer_id']:
+            continue
+        fl_tasks = [t for t in filtered_tasks if t.assigned_freelancer_id == fl_id]
+        fl_counts = _compute_scrum_task_overview(fl_tasks)
+        fl_total = fl_counts['total']
+        fl_pct = int(round((fl_counts['done'] / fl_total) * 100)) if fl_total > 0 else 0
+
+        recent_updates = []
+        updates_count = 0
+        for t in fl_tasks:
+            for u in t.updates.all():
+                if u.author_id == fl_id:
+                    updates_count += 1
+                recent_updates.append({
+                    "task_id": t.id,
+                    "task_title": t.title,
+                    "author_name": f"{u.author.first_name} {u.author.last_name}".strip() or u.author.username,
+                    "comment": u.comment,
+                    "status_at_update": u.status_at_update,
+                    "created_at": u.created_at.isoformat() if u.created_at else None,
+                    "created_at_display": format_ist_datetime(u.created_at) if u.created_at else '',
+                })
+        recent_updates.sort(key=lambda x: x['created_at'] or '', reverse=True)
+
+        freelancer_reports.append({
+            "freelancer_id": fl_id,
+            "user_id": fl.get('user_id', ''),
+            "name": fl.get('name', 'Freelancer'),
+            "email": fl.get('email', ''),
+            "title": fl.get('title', 'Freelancer'),
+            "contract_id": fl.get('contract_id', ''),
+            "contract_status": fl.get('contract_status', ''),
+            "assigned_tasks": fl_total,
+            "completed_tasks": fl_counts['done'],
+            "in_progress_tasks": fl_counts['in_progress'],
+            "under_review_tasks": fl_counts['under_review'],
+            "todo_tasks": fl_counts['todo'],
+            "blocked_tasks": fl_counts['blocked'],
+            "overdue_tasks": fl_counts['overdue'],
+            "completion_percentage": fl_pct,
+            "updates_count": updates_count,
+            "recent_updates": recent_updates[:8],
+        })
+
+    # Activity Trends over time (by YYYY-MM-DD)
+    trend_buckets = {}
+
+    def _ensure_bucket(d_obj):
+        if filters['start_date'] and d_obj < filters['start_date']:
+            return None
+        if filters['end_date'] and d_obj > filters['end_date']:
+            return None
+        key = d_obj.isoformat()
+        if key not in trend_buckets:
+            trend_buckets[key] = {
+                "date": key,
+                "tasks_created": 0,
+                "tasks_completed": 0,
+                "task_updates": 0,
+                "meetings_count": 0,
+                "total_events": 0,
+            }
+        return trend_buckets[key]
+
+    for t in filtered_tasks:
+        if t.created_at:
+            b = _ensure_bucket(localtime(t.created_at).date())
+            if b:
+                b['tasks_created'] += 1
+                b['total_events'] += 1
+        if t.status == 'Done' and t.updated_at:
+            b = _ensure_bucket(localtime(t.updated_at).date())
+            if b:
+                b['tasks_completed'] += 1
+                b['total_events'] += 1
+        for u in t.updates.all():
+            if u.created_at:
+                b = _ensure_bucket(localtime(u.created_at).date())
+                if b:
+                    b['task_updates'] += 1
+                    b['total_events'] += 1
+
+    for mt in Meeting.objects.filter(project=proj):
+        if mt.meeting_date:
+            b = _ensure_bucket(mt.meeting_date)
+            if b:
+                b['meetings_count'] += 1
+                b['total_events'] += 1
+
+    activity_trends = [trend_buckets[k] for k in sorted(trend_buckets.keys())]
+
+    # Overall project progress (uses Phase 1 milestone progress when milestones exist, else Scrum task progress)
+    try:
+        model_progress = proj.get_progress_percentage()
+    except Exception:
+        model_progress = 0
+    overall_progress = model_progress if milestones_out or proj.sprint_tasks.exists() or proj.status == 'Completed' else scrum_completion_pct
+
+    try:
+        expected_completion = calculate_project_deadline(proj.created_at, proj.duration)
+    except Exception:
+        expected_completion = ''
+
+    project_summary = {
+        "id": proj.id,
+        "project_key": f"proj_{proj.id}",
+        "title": proj.title,
+        "description": proj.description,
+        "category": proj.category.name if proj.category else 'Software Development',
+        "status": proj.status,
+        "approval_status": proj.approval_status,
+        "budget": effective_budget,
+        "duration": proj.duration,
+        "created_at": proj.created_at.isoformat() if proj.created_at else None,
+        "created_at_display": format_ist_date(proj.created_at) if proj.created_at else '',
+        "expected_completion": expected_completion,
+        "assigned_at": assignment.assigned_at.isoformat() if assignment.assigned_at else None,
+        "assigned_at_display": format_ist_datetime(assignment.assigned_at) if assignment.assigned_at else '',
+        "overall_progress": overall_progress,
+        "scrum_task_completion_percentage": scrum_completion_pct,
+        "client": team['client'],
+        "active_team_members_count": len(team['team_user_ids']),
+        "freelancers": team['freelancers'],
+        "milestones": milestones_out,
+    }
+
+    serialized_tasks = [_serialize_scrum_task(t) for t in filtered_tasks]
+
+    return {
+        "generated_at": timezone.now().isoformat(),
+        "generated_at_display": format_ist_datetime(timezone.now()),
+        "filters": {
+            "sprint_id": filters['sprint_id'],
+            "freelancer_id": filters['freelancer_id'],
+            "status": filters['status'],
+            "priority": filters['priority'],
+            "start_date": filters['start_date'].isoformat() if filters['start_date'] else None,
+            "end_date": filters['end_date'].isoformat() if filters['end_date'] else None,
+        },
+        "project_summary": project_summary,
+        "sprint_summary": sprint_summary,
+        "sprints": sprint_reports,
+        "task_analytics": {
+            **task_counts,
+            "pending": pending_count,
+            "completion_percentage": scrum_completion_pct,
+            "status_distribution": status_distribution,
+            "priority_distribution": priority_distribution,
+            "sprint_wise_completion": sprint_wise_completion,
+        },
+        "tasks": serialized_tasks,
+        "freelancer_performance": freelancer_reports,
+        "activity_trends": activity_trends,
+    }
+
+
+def _safe_pdf_text(val):
+    """Sanitize characters unsupported by standard Helvetica Type1 fonts (e.g. ₹ -> INR)."""
+    txt = str(val or '')
+    return txt.replace('₹', 'INR ').replace('–', '-').replace('—', '-').replace('•', '-')
+
+
+def _generate_stage6_report_pdf(report_data, report_type='project', requested_by=None):
+    """
+    Generate a paginated ReportLab PDF for 'project', 'sprint', or 'freelancer' reports
+    strictly from authorized `report_data`.
+    """
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.pdfgen import canvas as rl_canvas
+
+    class NumberedCanvas(rl_canvas.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+
+        def showPage(self):
+            self._saved_page_states.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            num_pages = len(self._saved_page_states)
+            for state in self._saved_page_states:
+                self.__dict__.update(state)
+                self.setFont('Helvetica', 8)
+                self.setFillColor(colors.HexColor('#64748b'))
+                self.drawString(40, 24, "FreeMatch AI - Scrum Master Report (Confidential Project Scope)")
+                self.drawRightString(letter[0] - 40, 24, f"Page {self._pageNumber} of {num_pages}")
+                super().showPage()
+            super().save()
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        leftMargin=40,
+        rightMargin=40,
+        topMargin=42,
+        bottomMargin=44,
+    )
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        'FMTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=18, textColor=colors.HexColor('#0f172a'), spaceAfter=4
+    )
+    subtitle_style = ParagraphStyle(
+        'FMSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#475569'), spaceAfter=10
+    )
+    h2_style = ParagraphStyle(
+        'FMH2', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=12, textColor=colors.HexColor('#1d4ed8'), spaceBefore=12, spaceAfter=6
+    )
+    body_style = ParagraphStyle(
+        'FMBody', parent=styles['Normal'], fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#1e293b'), leading=13
+    )
+
+    proj_sum = report_data['project_summary']
+    sprint_sum = report_data['sprint_summary']
+    task_an = report_data['task_analytics']
+    filters = report_data['filters']
+
+    report_titles = {
+        'project': 'Project Progress Report',
+        'sprint': 'Sprint Completion Report',
+        'freelancer': 'Freelancer Task Summary Report',
+    }
+    report_label = report_titles.get(report_type, 'Project Progress Report')
+    author_name = (
+        (f"{requested_by.first_name} {requested_by.last_name}".strip() or requested_by.username)
+        if requested_by
+        else 'Scrum Master'
+    )
+
+    elements = []
+    elements.append(Paragraph(_safe_pdf_text(f"FreeMatch AI - {report_label}"), title_style))
+    elements.append(Paragraph(
+        _safe_pdf_text(
+            f"Project: {proj_sum['title']} ({proj_sum['project_key']})  |  Generated: {report_data['generated_at_display']}  |  Prepared by: {author_name}"
+        ),
+        subtitle_style,
+    ))
+
+    filter_parts = []
+    if filters.get('start_date') or filters.get('end_date'):
+        filter_parts.append(f"Date Range: {filters.get('start_date') or '...'} to {filters.get('end_date') or '...'}")
+    if filters.get('status'):
+        filter_parts.append(f"Status: {filters['status']}")
+    if filters.get('priority'):
+        filter_parts.append(f"Priority: {filters['priority']}")
+    if filter_parts:
+        elements.append(Paragraph(_safe_pdf_text("Applied Filters: " + " | ".join(filter_parts)), body_style))
+        elements.append(Spacer(1, 8))
+
+    # Project Overview Table
+    client_info = proj_sum.get('client') or {}
+    overview_rows = [
+        ['Project Title', _safe_pdf_text(proj_sum['title']), 'Status', _safe_pdf_text(proj_sum['status'])],
+        ['Client', _safe_pdf_text(client_info.get('name', 'Client')), 'Budget', _safe_pdf_text(proj_sum['budget'])],
+        ['Start / Posted', _safe_pdf_text(proj_sum['created_at_display']), 'Expected Completion', _safe_pdf_text(proj_sum['expected_completion'] or proj_sum['duration'])],
+        ['Overall Progress', f"{proj_sum['overall_progress']}%", 'Team Members', str(proj_sum['active_team_members_count'])],
+    ]
+    t_overview = Table(overview_rows, colWidths=[105, 170, 115, 140])
+    t_overview.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f1f5f9')),
+        ('BACKGROUND', (2, 0), (2, -1), colors.HexColor('#f1f5f9')),
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('FONTNAME', (2, 0), (2, -1), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+        ('PADDING', (0, 0), (-1, -1), 5),
+    ]))
+    elements.append(t_overview)
+    elements.append(Spacer(1, 10))
+
+    # Summary Metrics Table
+    elements.append(Paragraph("Summary Metrics", h2_style))
+    metrics_rows = [
+        ['Total Sprints', 'Active', 'Completed', 'Total Tasks', 'Done Tasks', 'Pending/In Prog', 'Blocked', 'Overdue'],
+        [
+            str(sprint_sum['total_sprints']),
+            str(sprint_sum['active_sprints']),
+            str(sprint_sum['completed_sprints']),
+            str(task_an['total']),
+            str(task_an['done']),
+            str(task_an['pending']),
+            str(task_an['blocked']),
+            str(task_an['overdue']),
+        ],
+    ]
+    t_metrics = Table(metrics_rows, colWidths=[66, 56, 66, 66, 66, 86, 62, 62])
+    t_metrics.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTNAME', (0, 1), (-1, 1), 'Helvetica-Bold'),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+        ('PADDING', (0, 0), (-1, -1), 5),
+    ]))
+    elements.append(t_metrics)
+    elements.append(Spacer(1, 10))
+
+    # Sections by report type
+    if report_type in ('project', 'sprint'):
+        elements.append(Paragraph("Sprint Performance Breakdown", h2_style))
+        sprints_list = report_data.get('sprints', [])
+        if sprints_list:
+            sp_rows = [['Sprint', 'Status', 'Period', 'Total', 'Done', 'Blocked', 'Overdue', 'Completion']]
+            for sp in sprints_list:
+                sp_rows.append([
+                    _safe_pdf_text(sp['name'][:26]),
+                    _safe_pdf_text(sp['status']),
+                    f"{sp['start_date']} to {sp['end_date']}",
+                    str(sp['total_tasks']),
+                    str(sp['completed_tasks']),
+                    str(sp['blocked_tasks']),
+                    str(sp['overdue_tasks']),
+                    f"{sp['completion_percentage']}%",
+                ])
+            t_sp = Table(sp_rows, colWidths=[115, 58, 122, 42, 42, 48, 48, 55])
+            t_sp.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2563eb')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            elements.append(t_sp)
+        else:
+            elements.append(Paragraph("No sprints match the selected filters.", body_style))
+        elements.append(Spacer(1, 10))
+
+    if report_type in ('project', 'freelancer'):
+        elements.append(Paragraph("Freelancer Task Performance (Contracted Team)", h2_style))
+        fl_list = report_data.get('freelancer_performance', [])
+        if fl_list:
+            fl_rows = [['Freelancer', 'Contract', 'Assigned', 'Done', 'In Prog.', 'Blocked', 'Overdue', 'Completion']]
+            for fl in fl_list:
+                fl_rows.append([
+                    _safe_pdf_text(fl['name'][:24]),
+                    _safe_pdf_text(fl['contract_status']),
+                    str(fl['assigned_tasks']),
+                    str(fl['completed_tasks']),
+                    str(fl['in_progress_tasks']),
+                    str(fl['blocked_tasks']),
+                    str(fl['overdue_tasks']),
+                    f"{fl['completion_percentage']}%",
+                ])
+            t_fl = Table(fl_rows, colWidths=[125, 65, 55, 45, 55, 50, 50, 85])
+            t_fl.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4f46e5')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            elements.append(t_fl)
+        else:
+            elements.append(Paragraph("No contracted freelancers or matching task records.", body_style))
+        elements.append(Spacer(1, 10))
+
+    if report_type == 'project':
+        milestones = proj_sum.get('milestones', [])
+        elements.append(Paragraph("Contract Milestones", h2_style))
+        if milestones:
+            ms_rows = [['#', 'Milestone Title', 'Amount', 'Due Date', 'Status']]
+            for m in milestones:
+                ms_rows.append([
+                    str(m['milestone_number']),
+                    _safe_pdf_text(m['title'][:40]),
+                    _safe_pdf_text(m['amount']),
+                    _safe_pdf_text(m['due_date'] or '-'),
+                    _safe_pdf_text(m['status']),
+                ])
+            t_ms = Table(ms_rows, colWidths=[30, 225, 85, 95, 95])
+            t_ms.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            elements.append(t_ms)
+        else:
+            elements.append(Paragraph("No contract milestones linked to this project.", body_style))
+        elements.append(Spacer(1, 10))
+
+    # Detailed Scrum Tasks Table
+    tasks_list = report_data.get('tasks', [])
+    elements.append(Paragraph("Scrum Tasks Detail", h2_style))
+    if tasks_list:
+        tk_rows = [['Task Title', 'Sprint', 'Assignee', 'Priority', 'Status', 'Due Date']]
+        for t in tasks_list[:40]:
+            tk_rows.append([
+                _safe_pdf_text(t['title'][:32]),
+                _safe_pdf_text(t['sprint_name'][:20]),
+                _safe_pdf_text((t['assigned_freelancer_name'] or 'Unassigned')[:18]),
+                _safe_pdf_text(t['priority']),
+                _safe_pdf_text(t['status'] + (' (Overdue)' if t['is_overdue'] else '')),
+                _safe_pdf_text(t['due_date'] or '-'),
+            ])
+        t_tk = Table(tk_rows, colWidths=[150, 95, 95, 55, 75, 60])
+        t_tk.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#334155')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+            ('PADDING', (0, 0), (-1, -1), 4),
+        ]))
+        elements.append(t_tk)
+    else:
+        elements.append(Paragraph("No Scrum tasks match the selected filters.", body_style))
+
+    doc.build(elements, canvasmaker=NumberedCanvas)
+    pdf_bytes = buffer.getvalue()
+    buffer.close()
+    return pdf_bytes
+
+
+def _authorize_scrum_report_request(request, project_id):
+    """Shared authorization + filter validation helper for Stage 6 report endpoints."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return None, None, None, Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return None, None, None, Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    filters, err_resp = _parse_report_filters(request, proj)
+    if err_resp is not None:
+        return None, None, None, err_resp
+
+    return proj, assignment, filters, None
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_project_report_summary_api(request, project_id):
+    """Scrum Master-only: Full project progress report, sprint summary, task analytics, freelancer summary & trends."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response(report, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_sprint_report_api(request, project_id):
+    """Scrum Master-only: Sprint-level performance report for an actively assigned project."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "sprint_summary": report['sprint_summary'],
+        "sprints": report['sprints'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_task_analytics_api(request, project_id):
+    """Scrum Master-only: Task status, priority, overdue, and sprint-wise completion analytics."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "task_analytics": report['task_analytics'],
+        "tasks": report['tasks'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_freelancer_report_api(request, project_id):
+    """Scrum Master-only: Factual contracted-freelancer task performance summary for an assigned project."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "freelancer_performance": report['freelancer_performance'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_activity_trends_api(request, project_id):
+    """Scrum Master-only: Project activity trends over time derived strictly from DB timestamps."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "activity_trends": report['activity_trends'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_report_pdf_api(request, project_id):
+    """Scrum Master-only: Download ReportLab PDF for project, sprint, or freelancer report."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+
+    report_type = (request.GET.get('report_type') or 'project').strip().lower()
+    if report_type not in ('project', 'sprint', 'freelancer'):
+        return Response(
+            {"error": "Invalid report_type. Must be 'project', 'sprint', or 'freelancer'."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    report_data = _build_scrum_master_project_report(proj, assignment, filters)
+    pdf_bytes = _generate_stage6_report_pdf(report_data, report_type=report_type, requested_by=request.user)
+
+    safe_slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', proj.title).strip('_') or f"proj_{proj.id}"
+    filename = f"FreeMatch_AI_{report_type}_report_{safe_slug}.pdf"
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
+# ==============================================================================
 # PHASE 2 - STAGE 4: FREELANCER SCRUM TASK ACCESS APIS
 # ==============================================================================
 
@@ -12569,3 +13362,796 @@ def meeting_action_item_detail_api(request, meeting_id, item_id):
 
     item.save()
     return Response({"action_item": _serialize_action_item(item)}, status=status.HTTP_200_OK)
+
+
+# ==============================================================================
+# PHASE 2 - STAGE 6: SCRUM MASTER REPORTS, ANALYTICS & PDF GENERATION APIS
+# ==============================================================================
+
+def _parse_report_filters(request, proj):
+    """
+    Validate and parse Stage 6 report filters strictly from query parameters.
+    Returns (filters_dict, error_response_or_None).
+    """
+    sprint_raw = (request.GET.get('sprint_id') or 'all').strip()
+    fl_raw = (request.GET.get('freelancer_id') or 'all').strip()
+    status_raw = (request.GET.get('status') or 'all').strip()
+    priority_raw = (request.GET.get('priority') or 'all').strip()
+    start_raw = (request.GET.get('start_date') or '').strip()
+    end_raw = (request.GET.get('end_date') or '').strip()
+
+    sprint_id = None
+    if sprint_raw and sprint_raw.lower() != 'all':
+        if not sprint_raw.isdigit() or not Sprint.objects.filter(id=int(sprint_raw), project=proj).exists():
+            return None, Response(
+                {"error": "Selected sprint does not belong to this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        sprint_id = int(sprint_raw)
+
+    freelancer_id = None
+    if fl_raw and fl_raw.lower() != 'all':
+        if not fl_raw.isdigit() or int(fl_raw) not in _get_contracted_freelancer_ids(proj):
+            return None, Response(
+                {"error": "Selected freelancer is not contracted on this project."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        freelancer_id = int(fl_raw)
+
+    task_status = None
+    if status_raw and status_raw.lower() != 'all':
+        matched = next((s for s in VALID_SCRUM_TASK_STATUSES if s.lower() == status_raw.lower()), None)
+        if not matched:
+            return None, Response(
+                {"error": f"Invalid task status filter. Must be one of: {', '.join(VALID_SCRUM_TASK_STATUSES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        task_status = matched
+
+    priority = None
+    if priority_raw and priority_raw.lower() != 'all':
+        matched_p = next((p for p in VALID_SCRUM_TASK_PRIORITIES if p.lower() == priority_raw.lower()), None)
+        if not matched_p:
+            return None, Response(
+                {"error": f"Invalid priority filter. Must be one of: {', '.join(VALID_SCRUM_TASK_PRIORITIES)}."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        priority = matched_p
+
+    start_date = None
+    if start_raw:
+        start_date = _parse_date_field(start_raw)
+        if not start_date:
+            return None, Response(
+                {"error": "Invalid start_date format. Expected YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    end_date = None
+    if end_raw:
+        end_date = _parse_date_field(end_raw)
+        if not end_date:
+            return None, Response(
+                {"error": "Invalid end_date format. Expected YYYY-MM-DD."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    if start_date and end_date and end_date < start_date:
+        return None, Response(
+            {"error": "end_date cannot be earlier than start_date."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    return {
+        "sprint_id": sprint_id,
+        "freelancer_id": freelancer_id,
+        "status": task_status,
+        "priority": priority,
+        "start_date": start_date,
+        "end_date": end_date,
+    }, None
+
+
+def _task_matches_filters(task, filters):
+    """Apply Stage 6 task filters deterministically."""
+    if filters['sprint_id'] is not None and task.sprint_id != filters['sprint_id']:
+        return False
+    if filters['freelancer_id'] is not None and task.assigned_freelancer_id != filters['freelancer_id']:
+        return False
+    if filters['status'] is not None and task.status != filters['status']:
+        return False
+    if filters['priority'] is not None and task.priority != filters['priority']:
+        return False
+    if filters['start_date'] or filters['end_date']:
+        ref_date = task.due_date if task.due_date else localtime(task.created_at).date()
+        if filters['start_date'] and ref_date < filters['start_date']:
+            return False
+        if filters['end_date'] and ref_date > filters['end_date']:
+            return False
+    return True
+
+
+def _build_scrum_master_project_report(proj, assignment, filters):
+    """
+    Build canonical factual report data strictly from DB models for an assigned project.
+    Never modifies Phase 1 milestones/payments or fabricates metrics.
+    """
+    today = timezone.localdate()
+    contracts = list(_get_project_contracts(proj))
+    team = _get_project_team_members(proj, contracts)
+    effective_budget = _resolve_effective_project_budget(proj)
+
+    # Milestones (read-only)
+    milestones_out = []
+    if contracts:
+        for cm in ContractMilestone.objects.filter(contract__in=contracts).select_related('contract').order_by('milestone_number'):
+            milestones_out.append({
+                "id": cm.id,
+                "contract_id": cm.contract.contract_id or f"CONTRACT-{cm.contract_id}",
+                "milestone_number": cm.milestone_number,
+                "title": cm.title,
+                "amount": cm.amount,
+                "due_date": cm.due_date or '',
+                "status": cm.status,
+            })
+
+    # Sprints
+    sprints_qs = Sprint.objects.filter(project=proj).order_by('start_date', 'id')
+    all_sprints = list(sprints_qs)
+    filtered_sprints = []
+    for sp in all_sprints:
+        if filters['sprint_id'] is not None and sp.id != filters['sprint_id']:
+            continue
+        if filters['start_date'] and sp.end_date < filters['start_date']:
+            continue
+        if filters['end_date'] and sp.start_date > filters['end_date']:
+            continue
+        filtered_sprints.append(sp)
+
+    # Scrum Tasks
+    all_tasks = list(
+        ScrumTask.objects.filter(project=proj)
+        .select_related('sprint', 'assigned_freelancer', 'created_by')
+        .prefetch_related('updates', 'updates__author')
+        .order_by('due_date', '-created_at')
+    )
+    filtered_tasks = [t for t in all_tasks if _task_matches_filters(t, filters)]
+
+    # Task Analytics & Status / Priority distributions
+    task_counts = _compute_scrum_task_overview(filtered_tasks)
+    pending_count = (
+        task_counts['todo']
+        + task_counts['in_progress']
+        + task_counts['under_review']
+        + task_counts['blocked']
+    )
+    scrum_completion_pct = (
+        int(round((task_counts['done'] / task_counts['total']) * 100))
+        if task_counts['total'] > 0
+        else 0
+    )
+
+    status_distribution = [
+        {"label": st, "count": sum(1 for t in filtered_tasks if t.status == st)}
+        for st in VALID_SCRUM_TASK_STATUSES
+    ]
+    priority_distribution = [
+        {"label": pri, "count": sum(1 for t in filtered_tasks if t.priority == pri)}
+        for pri in VALID_SCRUM_TASK_PRIORITIES
+    ]
+
+    # Sprint Performance list
+    tasks_by_sprint = {}
+    for t in filtered_tasks:
+        tasks_by_sprint.setdefault(t.sprint_id, []).append(t)
+
+    sprint_reports = []
+    for sp in filtered_sprints:
+        sp_tasks = tasks_by_sprint.get(sp.id, [])
+        sp_counts = _compute_scrum_task_overview(sp_tasks)
+        sp_total = sp_counts['total']
+        sp_pct = int(round((sp_counts['done'] / sp_total) * 100)) if sp_total > 0 else 0
+        completed_in_period = 0
+        for t in sp_tasks:
+            if t.status == 'Done' and t.updated_at:
+                upd_d = localtime(t.updated_at).date()
+                if sp.start_date <= upd_d <= sp.end_date:
+                    completed_in_period += 1
+
+        sprint_reports.append({
+            "id": sp.id,
+            "name": sp.name,
+            "objective": sp.objective,
+            "start_date": sp.start_date.isoformat(),
+            "end_date": sp.end_date.isoformat(),
+            "status": sp.status,
+            "total_tasks": sp_total,
+            "completed_tasks": sp_counts['done'],
+            "todo_tasks": sp_counts['todo'],
+            "in_progress_tasks": sp_counts['in_progress'],
+            "under_review_tasks": sp_counts['under_review'],
+            "blocked_tasks": sp_counts['blocked'],
+            "overdue_tasks": sp_counts['overdue'],
+            "completion_percentage": sp_pct,
+            "tasks_completed_in_period": completed_in_period,
+        })
+
+    sprint_summary = {
+        "total_sprints": len(filtered_sprints),
+        "planned_sprints": sum(1 for s in filtered_sprints if s.status == 'Planned'),
+        "active_sprints": sum(1 for s in filtered_sprints if s.status == 'Active'),
+        "completed_sprints": sum(1 for s in filtered_sprints if s.status == 'Completed'),
+        "cancelled_sprints": sum(1 for s in filtered_sprints if s.status == 'Cancelled'),
+    }
+
+    sprint_wise_completion = [
+        {
+            "sprint_id": sr['id'],
+            "sprint_name": sr['name'],
+            "total": sr['total_tasks'],
+            "completed": sr['completed_tasks'],
+            "completion_percentage": sr['completion_percentage'],
+        }
+        for sr in sprint_reports
+    ]
+
+    # Freelancer Task Performance (strictly contracted freelancers on proj)
+    freelancer_reports = []
+    for fl in team['freelancers']:
+        fl_id = fl.get('id')
+        if not fl_id:
+            continue
+        if filters['freelancer_id'] is not None and fl_id != filters['freelancer_id']:
+            continue
+        fl_tasks = [t for t in filtered_tasks if t.assigned_freelancer_id == fl_id]
+        fl_counts = _compute_scrum_task_overview(fl_tasks)
+        fl_total = fl_counts['total']
+        fl_pct = int(round((fl_counts['done'] / fl_total) * 100)) if fl_total > 0 else 0
+
+        recent_updates = []
+        updates_count = 0
+        for t in fl_tasks:
+            for u in t.updates.all():
+                if u.author_id == fl_id:
+                    updates_count += 1
+                recent_updates.append({
+                    "task_id": t.id,
+                    "task_title": t.title,
+                    "author_name": f"{u.author.first_name} {u.author.last_name}".strip() or u.author.username,
+                    "comment": u.comment,
+                    "status_at_update": u.status_at_update,
+                    "created_at": u.created_at.isoformat() if u.created_at else None,
+                    "created_at_display": format_ist_datetime(u.created_at) if u.created_at else '',
+                })
+        recent_updates.sort(key=lambda x: x['created_at'] or '', reverse=True)
+
+        freelancer_reports.append({
+            "freelancer_id": fl_id,
+            "user_id": fl.get('user_id', ''),
+            "name": fl.get('name', 'Freelancer'),
+            "email": fl.get('email', ''),
+            "title": fl.get('title', 'Freelancer'),
+            "contract_id": fl.get('contract_id', ''),
+            "contract_status": fl.get('contract_status', ''),
+            "assigned_tasks": fl_total,
+            "completed_tasks": fl_counts['done'],
+            "in_progress_tasks": fl_counts['in_progress'],
+            "under_review_tasks": fl_counts['under_review'],
+            "todo_tasks": fl_counts['todo'],
+            "blocked_tasks": fl_counts['blocked'],
+            "overdue_tasks": fl_counts['overdue'],
+            "completion_percentage": fl_pct,
+            "updates_count": updates_count,
+            "recent_updates": recent_updates[:8],
+        })
+
+    # Activity Trends over time (by YYYY-MM-DD)
+    trend_buckets = {}
+
+    def _ensure_bucket(d_obj):
+        if filters['start_date'] and d_obj < filters['start_date']:
+            return None
+        if filters['end_date'] and d_obj > filters['end_date']:
+            return None
+        key = d_obj.isoformat()
+        if key not in trend_buckets:
+            trend_buckets[key] = {
+                "date": key,
+                "tasks_created": 0,
+                "tasks_completed": 0,
+                "task_updates": 0,
+                "meetings_count": 0,
+                "total_events": 0,
+            }
+        return trend_buckets[key]
+
+    for t in filtered_tasks:
+        if t.created_at:
+            b = _ensure_bucket(localtime(t.created_at).date())
+            if b:
+                b['tasks_created'] += 1
+                b['total_events'] += 1
+        if t.status == 'Done' and t.updated_at:
+            b = _ensure_bucket(localtime(t.updated_at).date())
+            if b:
+                b['tasks_completed'] += 1
+                b['total_events'] += 1
+        for u in t.updates.all():
+            if u.created_at:
+                b = _ensure_bucket(localtime(u.created_at).date())
+                if b:
+                    b['task_updates'] += 1
+                    b['total_events'] += 1
+
+    for mt in Meeting.objects.filter(project=proj):
+        if mt.meeting_date:
+            b = _ensure_bucket(mt.meeting_date)
+            if b:
+                b['meetings_count'] += 1
+                b['total_events'] += 1
+
+    activity_trends = [trend_buckets[k] for k in sorted(trend_buckets.keys())]
+
+    # Overall project progress (uses Phase 1 milestone progress when milestones exist, else Scrum task progress)
+    try:
+        model_progress = proj.get_progress_percentage()
+    except Exception:
+        model_progress = 0
+    overall_progress = model_progress if milestones_out or proj.sprint_tasks.exists() or proj.status == 'Completed' else scrum_completion_pct
+
+    try:
+        expected_completion = calculate_project_deadline(proj.created_at, proj.duration)
+    except Exception:
+        expected_completion = ''
+
+    project_summary = {
+        "id": proj.id,
+        "project_key": f"proj_{proj.id}",
+        "title": proj.title,
+        "description": proj.description,
+        "category": proj.category.name if proj.category else 'Software Development',
+        "status": proj.status,
+        "approval_status": proj.approval_status,
+        "budget": effective_budget,
+        "duration": proj.duration,
+        "created_at": proj.created_at.isoformat() if proj.created_at else None,
+        "created_at_display": format_ist_date(proj.created_at) if proj.created_at else '',
+        "expected_completion": expected_completion,
+        "assigned_at": assignment.assigned_at.isoformat() if assignment.assigned_at else None,
+        "assigned_at_display": format_ist_datetime(assignment.assigned_at) if assignment.assigned_at else '',
+        "overall_progress": overall_progress,
+        "scrum_task_completion_percentage": scrum_completion_pct,
+        "client": team['client'],
+        "active_team_members_count": len(team['team_user_ids']),
+        "freelancers": team['freelancers'],
+        "milestones": milestones_out,
+    }
+
+    serialized_tasks = [_serialize_scrum_task(t) for t in filtered_tasks]
+
+    return {
+        "generated_at": timezone.now().isoformat(),
+        "generated_at_display": format_ist_datetime(timezone.now()),
+        "filters": {
+            "sprint_id": filters['sprint_id'],
+            "freelancer_id": filters['freelancer_id'],
+            "status": filters['status'],
+            "priority": filters['priority'],
+            "start_date": filters['start_date'].isoformat() if filters['start_date'] else None,
+            "end_date": filters['end_date'].isoformat() if filters['end_date'] else None,
+        },
+        "project_summary": project_summary,
+        "sprint_summary": sprint_summary,
+        "sprints": sprint_reports,
+        "task_analytics": {
+            **task_counts,
+            "pending": pending_count,
+            "completion_percentage": scrum_completion_pct,
+            "status_distribution": status_distribution,
+            "priority_distribution": priority_distribution,
+            "sprint_wise_completion": sprint_wise_completion,
+        },
+        "tasks": serialized_tasks,
+        "freelancer_performance": freelancer_reports,
+        "activity_trends": activity_trends,
+    }
+
+
+def _safe_pdf_text(val):
+    """Sanitize characters unsupported by standard Helvetica Type1 fonts (e.g. ₹ -> INR)."""
+    txt = str(val or '')
+    return txt.replace('₹', 'INR ').replace('–', '-').replace('—', '-').replace('•', '-')
+
+
+def _generate_stage6_report_pdf(report_data, report_type='project', requested_by=None):
+    """
+    Generate a paginated ReportLab PDF for 'project', 'sprint', or 'freelancer' reports
+    strictly from authorized `report_data`.
+    """
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.pdfgen import canvas as rl_canvas
+
+    class NumberedCanvas(rl_canvas.Canvas):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._saved_page_states = []
+
+        def showPage(self):
+            self._saved_page_states.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            num_pages = len(self._saved_page_states)
+            for state in self._saved_page_states:
+                self.__dict__.update(state)
+                self.setFont('Helvetica', 8)
+                self.setFillColor(colors.HexColor('#64748b'))
+                self.drawString(40, 24, "FreeMatch AI - Scrum Master Report (Confidential Project Scope)")
+                self.drawRightString(letter[0] - 40, 24, f"Page {self._pageNumber} of {num_pages}")
+                super().showPage()
+            super().save()
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        leftMargin=40,
+        rightMargin=40,
+        topMargin=42,
+        bottomMargin=44,
+    )
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        'FMTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=18, textColor=colors.HexColor('#0f172a'), spaceAfter=4
+    )
+    subtitle_style = ParagraphStyle(
+        'FMSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#475569'), spaceAfter=10
+    )
+    h2_style = ParagraphStyle(
+        'FMH2', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=12, textColor=colors.HexColor('#1d4ed8'), spaceBefore=12, spaceAfter=6
+    )
+    body_style = ParagraphStyle(
+        'FMBody', parent=styles['Normal'], fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#1e293b'), leading=13
+    )
+
+    proj_sum = report_data['project_summary']
+    sprint_sum = report_data['sprint_summary']
+    task_an = report_data['task_analytics']
+    filters = report_data['filters']
+
+    report_titles = {
+        'project': 'Project Progress Report',
+        'sprint': 'Sprint Completion Report',
+        'freelancer': 'Freelancer Task Summary Report',
+    }
+    report_label = report_titles.get(report_type, 'Project Progress Report')
+    author_name = (
+        (f"{requested_by.first_name} {requested_by.last_name}".strip() or requested_by.username)
+        if requested_by
+        else 'Scrum Master'
+    )
+
+    elements = []
+    elements.append(Paragraph(_safe_pdf_text(f"FreeMatch AI - {report_label}"), title_style))
+    elements.append(Paragraph(
+        _safe_pdf_text(
+            f"Project: {proj_sum['title']} ({proj_sum['project_key']})  |  Generated: {report_data['generated_at_display']}  |  Prepared by: {author_name}"
+        ),
+        subtitle_style,
+    ))
+
+    filter_parts = []
+    if filters.get('start_date') or filters.get('end_date'):
+        filter_parts.append(f"Date Range: {filters.get('start_date') or '...'} to {filters.get('end_date') or '...'}")
+    if filters.get('status'):
+        filter_parts.append(f"Status: {filters['status']}")
+    if filters.get('priority'):
+        filter_parts.append(f"Priority: {filters['priority']}")
+    if filter_parts:
+        elements.append(Paragraph(_safe_pdf_text("Applied Filters: " + " | ".join(filter_parts)), body_style))
+        elements.append(Spacer(1, 8))
+
+    # Project Overview Table
+    client_info = proj_sum.get('client') or {}
+    overview_rows = [
+        ['Project Title', _safe_pdf_text(proj_sum['title']), 'Status', _safe_pdf_text(proj_sum['status'])],
+        ['Client', _safe_pdf_text(client_info.get('name', 'Client')), 'Budget', _safe_pdf_text(proj_sum['budget'])],
+        ['Start / Posted', _safe_pdf_text(proj_sum['created_at_display']), 'Expected Completion', _safe_pdf_text(proj_sum['expected_completion'] or proj_sum['duration'])],
+        ['Overall Progress', f"{proj_sum['overall_progress']}%", 'Team Members', str(proj_sum['active_team_members_count'])],
+    ]
+    t_overview = Table(overview_rows, colWidths=[105, 170, 115, 140])
+    t_overview.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (0, -1), colors.HexColor('#f1f5f9')),
+        ('BACKGROUND', (2, 0), (2, -1), colors.HexColor('#f1f5f9')),
+        ('FONTNAME', (0, 0), (0, -1), 'Helvetica-Bold'),
+        ('FONTNAME', (2, 0), (2, -1), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+        ('PADDING', (0, 0), (-1, -1), 5),
+    ]))
+    elements.append(t_overview)
+    elements.append(Spacer(1, 10))
+
+    # Summary Metrics Table
+    elements.append(Paragraph("Summary Metrics", h2_style))
+    metrics_rows = [
+        ['Total Sprints', 'Active', 'Completed', 'Total Tasks', 'Done Tasks', 'Pending/In Prog', 'Blocked', 'Overdue'],
+        [
+            str(sprint_sum['total_sprints']),
+            str(sprint_sum['active_sprints']),
+            str(sprint_sum['completed_sprints']),
+            str(task_an['total']),
+            str(task_an['done']),
+            str(task_an['pending']),
+            str(task_an['blocked']),
+            str(task_an['overdue']),
+        ],
+    ]
+    t_metrics = Table(metrics_rows, colWidths=[66, 56, 66, 66, 66, 86, 62, 62])
+    t_metrics.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTNAME', (0, 1), (-1, 1), 'Helvetica-Bold'),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTSIZE', (0, 0), (-1, -1), 8.5),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+        ('PADDING', (0, 0), (-1, -1), 5),
+    ]))
+    elements.append(t_metrics)
+    elements.append(Spacer(1, 10))
+
+    # Sections by report type
+    if report_type in ('project', 'sprint'):
+        elements.append(Paragraph("Sprint Performance Breakdown", h2_style))
+        sprints_list = report_data.get('sprints', [])
+        if sprints_list:
+            sp_rows = [['Sprint', 'Status', 'Period', 'Total', 'Done', 'Blocked', 'Overdue', 'Completion']]
+            for sp in sprints_list:
+                sp_rows.append([
+                    _safe_pdf_text(sp['name'][:26]),
+                    _safe_pdf_text(sp['status']),
+                    f"{sp['start_date']} to {sp['end_date']}",
+                    str(sp['total_tasks']),
+                    str(sp['completed_tasks']),
+                    str(sp['blocked_tasks']),
+                    str(sp['overdue_tasks']),
+                    f"{sp['completion_percentage']}%",
+                ])
+            t_sp = Table(sp_rows, colWidths=[115, 58, 122, 42, 42, 48, 48, 55])
+            t_sp.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#2563eb')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            elements.append(t_sp)
+        else:
+            elements.append(Paragraph("No sprints match the selected filters.", body_style))
+        elements.append(Spacer(1, 10))
+
+    if report_type in ('project', 'freelancer'):
+        elements.append(Paragraph("Freelancer Task Performance (Contracted Team)", h2_style))
+        fl_list = report_data.get('freelancer_performance', [])
+        if fl_list:
+            fl_rows = [['Freelancer', 'Contract', 'Assigned', 'Done', 'In Prog.', 'Blocked', 'Overdue', 'Completion']]
+            for fl in fl_list:
+                fl_rows.append([
+                    _safe_pdf_text(fl['name'][:24]),
+                    _safe_pdf_text(fl['contract_status']),
+                    str(fl['assigned_tasks']),
+                    str(fl['completed_tasks']),
+                    str(fl['in_progress_tasks']),
+                    str(fl['blocked_tasks']),
+                    str(fl['overdue_tasks']),
+                    f"{fl['completion_percentage']}%",
+                ])
+            t_fl = Table(fl_rows, colWidths=[125, 65, 55, 45, 55, 50, 50, 85])
+            t_fl.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4f46e5')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            elements.append(t_fl)
+        else:
+            elements.append(Paragraph("No contracted freelancers or matching task records.", body_style))
+        elements.append(Spacer(1, 10))
+
+    if report_type == 'project':
+        milestones = proj_sum.get('milestones', [])
+        elements.append(Paragraph("Contract Milestones", h2_style))
+        if milestones:
+            ms_rows = [['#', 'Milestone Title', 'Amount', 'Due Date', 'Status']]
+            for m in milestones:
+                ms_rows.append([
+                    str(m['milestone_number']),
+                    _safe_pdf_text(m['title'][:40]),
+                    _safe_pdf_text(m['amount']),
+                    _safe_pdf_text(m['due_date'] or '-'),
+                    _safe_pdf_text(m['status']),
+                ])
+            t_ms = Table(ms_rows, colWidths=[30, 225, 85, 95, 95])
+            t_ms.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, -1), 8),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+                ('PADDING', (0, 0), (-1, -1), 4),
+            ]))
+            elements.append(t_ms)
+        else:
+            elements.append(Paragraph("No contract milestones linked to this project.", body_style))
+        elements.append(Spacer(1, 10))
+
+    # Detailed Scrum Tasks Table
+    tasks_list = report_data.get('tasks', [])
+    elements.append(Paragraph("Scrum Tasks Detail", h2_style))
+    if tasks_list:
+        tk_rows = [['Task Title', 'Sprint', 'Assignee', 'Priority', 'Status', 'Due Date']]
+        for t in tasks_list[:40]:
+            tk_rows.append([
+                _safe_pdf_text(t['title'][:32]),
+                _safe_pdf_text(t['sprint_name'][:20]),
+                _safe_pdf_text((t['assigned_freelancer_name'] or 'Unassigned')[:18]),
+                _safe_pdf_text(t['priority']),
+                _safe_pdf_text(t['status'] + (' (Overdue)' if t['is_overdue'] else '')),
+                _safe_pdf_text(t['due_date'] or '-'),
+            ])
+        t_tk = Table(tk_rows, colWidths=[150, 95, 95, 55, 75, 60])
+        t_tk.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#334155')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 7.5),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+            ('PADDING', (0, 0), (-1, -1), 4),
+        ]))
+        elements.append(t_tk)
+    else:
+        elements.append(Paragraph("No Scrum tasks match the selected filters.", body_style))
+
+    doc.build(elements, canvasmaker=NumberedCanvas)
+    pdf_bytes = buffer.getvalue()
+    buffer.close()
+    return pdf_bytes
+
+
+def _authorize_scrum_report_request(request, project_id):
+    """Shared authorization + filter validation helper for Stage 6 report endpoints."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return None, None, None, Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return None, None, None, Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    filters, err_resp = _parse_report_filters(request, proj)
+    if err_resp is not None:
+        return None, None, None, err_resp
+
+    return proj, assignment, filters, None
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_project_report_summary_api(request, project_id):
+    """Scrum Master-only: Full project progress report, sprint summary, task analytics, freelancer summary & trends."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response(report, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_sprint_report_api(request, project_id):
+    """Scrum Master-only: Sprint-level performance report for an actively assigned project."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "sprint_summary": report['sprint_summary'],
+        "sprints": report['sprints'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_task_analytics_api(request, project_id):
+    """Scrum Master-only: Task status, priority, overdue, and sprint-wise completion analytics."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "task_analytics": report['task_analytics'],
+        "tasks": report['tasks'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_freelancer_report_api(request, project_id):
+    """Scrum Master-only: Factual contracted-freelancer task performance summary for an assigned project."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "freelancer_performance": report['freelancer_performance'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_activity_trends_api(request, project_id):
+    """Scrum Master-only: Project activity trends over time derived strictly from DB timestamps."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+    report = _build_scrum_master_project_report(proj, assignment, filters)
+    return Response({
+        "generated_at": report['generated_at'],
+        "project_id": proj.id,
+        "project_title": proj.title,
+        "filters": report['filters'],
+        "activity_trends": report['activity_trends'],
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_report_pdf_api(request, project_id):
+    """Scrum Master-only: Download ReportLab PDF for project, sprint, or freelancer report."""
+    proj, assignment, filters, err = _authorize_scrum_report_request(request, project_id)
+    if err:
+        return err
+
+    report_type = (request.GET.get('report_type') or 'project').strip().lower()
+    if report_type not in ('project', 'sprint', 'freelancer'):
+        return Response(
+            {"error": "Invalid report_type. Must be 'project', 'sprint', or 'freelancer'."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    report_data = _build_scrum_master_project_report(proj, assignment, filters)
+    pdf_bytes = _generate_stage6_report_pdf(report_data, report_type=report_type, requested_by=request.user)
+
+    safe_slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', proj.title).strip('_') or f"proj_{proj.id}"
+    filename = f"FreeMatch_AI_{report_type}_report_{safe_slug}.pdf"
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response

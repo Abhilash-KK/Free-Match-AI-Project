@@ -22,6 +22,7 @@ from .models import (
     MeetingAttendance,
     MeetingMinute,
     MeetingActionItem,
+    ScrumTaskUpdate,
 )
 
 
@@ -1831,3 +1832,329 @@ class ScrumMasterStage5Tests(APITestCase):
             self.client.patch(f'/api/meetings/{mt_id}/action-items/{ai_id}/', {'status': 'Completed'}, format='json').status_code,
             status.HTTP_200_OK,
         )
+
+
+class ScrumMasterStage6Tests(APITestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='admin_stage6',
+            email='admin6@freematch.ai',
+            password='Password123!',
+            first_name='Stage6',
+            last_name='Admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        UserProfile.objects.create(user=self.admin_user, role='admin', verified=True)
+
+        self.client_a = User.objects.create_user(
+            username='client_s6_a',
+            email='client6a@freematch.ai',
+            password='ClientPass123!',
+            first_name='ClientSix',
+            last_name='Alpha',
+        )
+        UserProfile.objects.create(user=self.client_a, role='client', company_name='Alpha Corp', verified=True)
+
+        self.fl_a = User.objects.create_user(
+            username='fl_s6_a',
+            email='fl6a@freematch.ai',
+            password='FreelancerPass123!',
+            first_name='Asha',
+            last_name='Dev',
+        )
+        UserProfile.objects.create(user=self.fl_a, role='freelancer', verified=True)
+        FreelancerProfile.objects.create(user=self.fl_a, title='Full Stack Dev')
+
+        self.fl_b = User.objects.create_user(
+            username='fl_s6_b',
+            email='fl6b@freematch.ai',
+            password='FreelancerPass123!',
+            first_name='External',
+            last_name='Worker',
+        )
+        UserProfile.objects.create(user=self.fl_b, role='freelancer', verified=True)
+
+        self.sm_a = User.objects.create_user(
+            username='sm_s6_a',
+            email='sm6a@freematch.ai',
+            password='ScrumPass123!',
+            first_name='Vikram',
+            last_name='ReportSM',
+        )
+        UserProfile.objects.create(user=self.sm_a, role='scrum_master', verified=True)
+
+        self.sm_b = User.objects.create_user(
+            username='sm_s6_b',
+            email='sm6b@freematch.ai',
+            password='ScrumPass123!',
+            first_name='Other',
+            last_name='SM',
+        )
+        UserProfile.objects.create(user=self.sm_b, role='scrum_master', verified=True)
+
+        self.category = SkillCategory.objects.create(name='Analytics Stack')
+
+        self.proj_a = Project.objects.create(
+            client=self.client_a,
+            category=self.category,
+            title='Stage6 Analytics Project',
+            description='Factual sprint and freelancer analytics',
+            budget='₹25,000',
+            duration='1 Month',
+            approval_status='Approved',
+            status='In Progress',
+        )
+        self.proj_b = Project.objects.create(
+            client=self.client_a,
+            category=self.category,
+            title='Stage6 Unassigned Project',
+            description='Assigned to sm_b only',
+            budget='₹10,000',
+            duration='2 Weeks',
+            approval_status='Approved',
+            status='Open',
+        )
+
+        self.contract_a = Contract.objects.create(
+            contract_id='FMCT-S6-A',
+            project=self.proj_a,
+            client=self.client_a,
+            freelancer=self.fl_a,
+            freelancer_name='Asha Dev',
+            project_name=self.proj_a.title,
+            status='Active',
+            agreed_amount='₹25,000',
+        )
+        self.contract_b = Contract.objects.create(
+            contract_id='FMCT-S6-B',
+            project=self.proj_b,
+            client=self.client_a,
+            freelancer=self.fl_b,
+            freelancer_name='External Worker',
+            project_name=self.proj_b.title,
+            status='Active',
+            agreed_amount='₹10,000',
+        )
+
+        ContractMilestone.objects.create(
+            contract=self.contract_a,
+            milestone_number=1,
+            title='Architecture Setup',
+            amount='₹10,000',
+            status='Paid',
+        )
+        ContractMilestone.objects.create(
+            contract=self.contract_a,
+            milestone_number=2,
+            title='Final Deployment',
+            amount='₹15,000',
+            status='In Progress',
+        )
+
+        ScrumAssignment.objects.create(project=self.proj_a, scrum_master=self.sm_a, assigned_by=self.admin_user)
+        ScrumAssignment.objects.create(project=self.proj_b, scrum_master=self.sm_b, assigned_by=self.admin_user)
+
+        today = timezone.localdate()
+        self.sprint_1 = Sprint.objects.create(
+            project=self.proj_a,
+            created_by=self.sm_a,
+            name='Sprint 1',
+            objective='Foundation',
+            start_date=today - timedelta(days=7),
+            end_date=today + timedelta(days=6),
+            status='Active',
+        )
+        self.sprint_2 = Sprint.objects.create(
+            project=self.proj_a,
+            created_by=self.sm_a,
+            name='Sprint 2',
+            objective='Polish',
+            start_date=today + timedelta(days=7),
+            end_date=today + timedelta(days=20),
+            status='Planned',
+        )
+
+        # Tasks in Sprint 1 (4 tasks: 2 Done, 1 In Progress overdue, 1 Blocked)
+        self.t1 = ScrumTask.objects.create(
+            project=self.proj_a, sprint=self.sprint_1, assigned_freelancer=self.fl_a,
+            created_by=self.sm_a, title='Task Done 1', priority='High', status='Done',
+            due_date=today,
+        )
+        self.t2 = ScrumTask.objects.create(
+            project=self.proj_a, sprint=self.sprint_1, assigned_freelancer=self.fl_a,
+            created_by=self.sm_a, title='Task Done 2', priority='Medium', status='Done',
+            due_date=today + timedelta(days=2),
+        )
+        self.t3 = ScrumTask.objects.create(
+            project=self.proj_a, sprint=self.sprint_1, assigned_freelancer=self.fl_a,
+            created_by=self.sm_a, title='Task Overdue InProg', priority='Critical', status='In Progress',
+            due_date=today - timedelta(days=1),
+        )
+        self.t4 = ScrumTask.objects.create(
+            project=self.proj_a, sprint=self.sprint_1, assigned_freelancer=self.fl_a,
+            created_by=self.sm_a, title='Task Blocked', priority='Low', status='Blocked',
+            blocker_description='Waiting on external spec', due_date=today + timedelta(days=4),
+        )
+        ScrumTaskUpdate.objects.create(task=self.t1, author=self.fl_a, comment='Done verified', status_at_update='Done')
+
+    def _login(self, identifier, password, role):
+        res = self.client.post(
+            '/api/auth/login/',
+            {'identifier': identifier, 'password': password, 'role': role},
+            format='json',
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        return res.data['token']
+
+    def test_report_calculations_sprint_freelancer_isolation_and_trends(self):
+        sm_tok = self._login('sm_s6_a', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
+
+        res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        # Project summary
+        ps = res.data['project_summary']
+        self.assertEqual(ps['title'], 'Stage6 Analytics Project')
+        self.assertEqual(ps['client']['user_id'], 'client_s6_a')
+        self.assertEqual(ps['overall_progress'], 40)  # 10k paid / 25k total milestone
+        self.assertEqual(ps['scrum_task_completion_percentage'], 50)  # 2 Done / 4 Total
+        self.assertEqual(len(ps['milestones']), 2)
+
+        # Sprint summary & Sprint 1 calculation
+        self.assertEqual(res.data['sprint_summary']['total_sprints'], 2)
+        self.assertEqual(res.data['sprint_summary']['active_sprints'], 1)
+        self.assertEqual(res.data['sprint_summary']['planned_sprints'], 1)
+        sp1 = next(s for s in res.data['sprints'] if s['name'] == 'Sprint 1')
+        self.assertEqual(sp1['total_tasks'], 4)
+        self.assertEqual(sp1['completed_tasks'], 2)
+        self.assertEqual(sp1['in_progress_tasks'], 1)
+        self.assertEqual(sp1['blocked_tasks'], 1)
+        self.assertEqual(sp1['overdue_tasks'], 1)
+        self.assertEqual(sp1['completion_percentage'], 50)
+        self.assertEqual(sp1['tasks_completed_in_period'], 2)
+
+        # Task analytics
+        ta = res.data['task_analytics']
+        self.assertEqual(ta['total'], 4)
+        self.assertEqual(ta['done'], 2)
+        self.assertEqual(ta['blocked'], 1)
+        self.assertEqual(ta['overdue'], 1)
+        self.assertEqual(ta['pending'], 2)
+
+        # Freelancer performance (strictly contracted fl_a, NEVER fl_b)
+        fl_list = res.data['freelancer_performance']
+        self.assertEqual([f['user_id'] for f in fl_list], ['fl_s6_a'])
+        fl_a_rep = fl_list[0]
+        self.assertEqual(fl_a_rep['assigned_tasks'], 4)
+        self.assertEqual(fl_a_rep['completed_tasks'], 2)
+        self.assertEqual(fl_a_rep['blocked_tasks'], 1)
+        self.assertEqual(fl_a_rep['overdue_tasks'], 1)
+        self.assertEqual(fl_a_rep['completion_percentage'], 50)
+        self.assertEqual(fl_a_rep['updates_count'], 1)
+
+        # Activity trends non-empty
+        self.assertTrue(len(res.data['activity_trends']) >= 1)
+
+        # Individual report endpoints work
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/sprints/').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/tasks/').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/freelancers/').status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/trends/').status_code, status.HTTP_200_OK)
+
+    def test_date_filtering_empty_states_and_pdf_generation(self):
+        sm_tok = self._login('sm_s6_a', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
+
+        today = timezone.localdate()
+        # Reject invalid reversed date range -> 400
+        self.assertEqual(
+            self.client.get(
+                f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/?start_date={today.isoformat()}&end_date={(today - timedelta(days=5)).isoformat()}'
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Reject filtering by an uncontracted freelancer -> 400
+        self.assertEqual(
+            self.client.get(
+                f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/?freelancer_id={self.fl_b.id}'
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+        # Filter to future range with no tasks -> clean empty report (0 tasks, 0%)
+        fut_start = (today + timedelta(days=60)).isoformat()
+        fut_end = (today + timedelta(days=90)).isoformat()
+        empty_res = self.client.get(
+            f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/?start_date={fut_start}&end_date={fut_end}'
+        )
+        self.assertEqual(empty_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(empty_res.data['task_analytics']['total'], 0)
+        self.assertEqual(empty_res.data['task_analytics']['completion_percentage'], 0)
+        self.assertEqual(empty_res.data['sprints'], [])
+
+        # Status & priority filter
+        blocked_res = self.client.get(
+            f'/api/scrum-master/projects/{self.proj_a.id}/reports/tasks/?status=Blocked&priority=Low'
+        )
+        self.assertEqual(blocked_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(blocked_res.data['task_analytics']['total'], 1)
+        self.assertEqual(blocked_res.data['tasks'][0]['title'], 'Task Blocked')
+
+        # PDF download for project, sprint, and freelancer reports
+        for rtype in ('project', 'sprint', 'freelancer'):
+            pdf_res = self.client.get(
+                f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/?report_type={rtype}'
+            )
+            self.assertEqual(pdf_res.status_code, status.HTTP_200_OK)
+            self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+            self.assertTrue(pdf_res.content.startswith(b'%PDF-'))
+            self.assertGreater(len(pdf_res.content), 1200)
+
+    def test_stage6_authorization_and_role_restrictions(self):
+        # Unauthenticated rejected
+        self.client.credentials()
+        for url in [
+            f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/',
+            f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/',
+        ]:
+            self.assertIn(
+                self.client.get(url).status_code,
+                (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+            )
+
+        # Unassigned SM (sm_b) cannot access proj_a reports or PDF -> 403
+        smb_tok = self._login('sm_s6_b', 'ScrumPass123!', 'scrum_master')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {smb_tok}')
+        self.assertEqual(
+            self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Client, Freelancer, and Admin cannot access SM internal report endpoints -> 403
+        for uname, pw, rname in [
+            ('client_s6_a', 'ClientPass123!', 'client'),
+            ('fl_s6_a', 'FreelancerPass123!', 'freelancer'),
+            ('admin_stage6', 'Password123!', 'admin'),
+        ]:
+            self.client.credentials()
+            tok = self._login(uname, pw, rname)
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {tok}')
+            self.assertEqual(
+                self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/').status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+            self.assertEqual(
+                self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/freelancers/').status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+            self.assertEqual(
+                self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/').status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
