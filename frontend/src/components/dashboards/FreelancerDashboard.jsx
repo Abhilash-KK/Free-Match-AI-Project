@@ -2671,7 +2671,7 @@ const FreelancerDashboard = ({ userSession, reviews = [], onSignOut }) => {
         )}
 
         {/* WORKSPACE OVERVIEW TAB */}
-        {(!['jobs', 'proposals', 'tasks', 'earnings', 'contracts', 'reviews', 'profile', 'messages', 'notifications', 'settings', 'my_projects', 'kyc', 'identity_verification', 'identity-verification'].includes(activeTab)) && (() => {
+        {(!['jobs', 'proposals', 'tasks', 'earnings', 'contracts', 'reviews', 'profile', 'messages', 'notifications', 'settings', 'my_projects', 'kyc', 'identity_verification', 'identity-verification', 'meetings'].includes(activeTab)) && (() => {
           const {
             assignedProjects,
             totalTasksCount,
