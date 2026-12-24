@@ -6,6 +6,7 @@ class UserProfile(models.Model):
     ROLE_CHOICES = (
         ('client', 'Client'),
         ('freelancer', 'Freelancer'),
+        ('scrum_master', 'Scrum Master'),
         ('admin', 'Admin'),
     )
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')

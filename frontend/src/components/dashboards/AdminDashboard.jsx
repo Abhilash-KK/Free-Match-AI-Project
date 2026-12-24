@@ -35,7 +35,10 @@ import {
   Search,
   Filter,
   RefreshCw,
-  X
+  X,
+  UserCog,
+  UserPlus,
+  EyeOff
 } from 'lucide-react';
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || process.env.REACT_APP_API_URL || (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1' ? 'https://freematch-ai-backend.onrender.com' : 'http://localhost:8000')).replace(/\/api\/?$/, '');
@@ -128,6 +131,25 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
   const [ledgerSearchQuery, setLedgerSearchQuery] = useState('');
   const [viewingAdminTransaction, setViewingAdminTransaction] = useState(null);
   const [loadingData, setLoadingData] = useState(true);
+
+  // Scrum Master Management State (Phase 2 - Stage 1)
+  const [scrumMasters, setScrumMasters] = useState([]);
+  const [scrumMasterSummary, setScrumMasterSummary] = useState({ total: 0, active: 0, suspended: 0 });
+  const [scrumMasterLoading, setScrumMasterLoading] = useState(false);
+  const [scrumMasterSearch, setScrumMasterSearch] = useState('');
+  const [scrumMasterStatusFilter, setScrumMasterStatusFilter] = useState('all');
+  const [showCreateScrumMasterModal, setShowCreateScrumMasterModal] = useState(false);
+  const [smCreating, setSmCreating] = useState(false);
+  const [showSmPassword, setShowSmPassword] = useState(false);
+  const [smForm, setSmForm] = useState({
+    first_name: '',
+    last_name: '',
+    user_id: '',
+    email: '',
+    phone: '',
+    password: '',
+    bio: '',
+  });
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -286,17 +308,102 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
 
   const unreadNotifCount = notifications.filter(n => !n.is_read).length;
 
-  // Helper fetch to support both localhost:8000 cross-origin and relative paths
-  const apiFetch = async (url, options = {}) => {
+  // Helper fetch to support both localhost:8000 cross-origin and relative paths, attaching Bearer token when available
+  const apiFetch = useCallback(async (url, options = {}) => {
     const absoluteUrl = url.startsWith('http') ? url : `${BACKEND_URL}${url}`;
+    const mergedHeaders = { ...(options.headers || {}) };
+    if (userSession?.token && !mergedHeaders.Authorization) {
+      mergedHeaders.Authorization = `Bearer ${userSession.token}`;
+    }
+    const finalOptions = { ...options, headers: mergedHeaders };
     try {
-      const res = await fetch(absoluteUrl, options);
+      const res = await fetch(absoluteUrl, finalOptions);
       return res;
     } catch (err) {
       if (!url.startsWith('http')) {
-        return await fetch(url, options);
+        return await fetch(url, finalOptions);
       }
       throw err;
+    }
+  }, [userSession?.token]);
+
+  const fetchScrumMasters = useCallback(async () => {
+    if (!userSession?.token) return;
+    setScrumMasterLoading(true);
+    try {
+      const res = await apiFetch(
+        `/api/admin/scrum-masters/?status=${encodeURIComponent(scrumMasterStatusFilter)}&search=${encodeURIComponent(scrumMasterSearch)}`
+      );
+      if (res && res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.scrum_masters)) {
+          setScrumMasters(data.scrum_masters);
+        }
+        if (data.summary) {
+          setScrumMasterSummary(data.summary);
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load Scrum Master accounts:', e);
+    } finally {
+      setScrumMasterLoading(false);
+    }
+  }, [apiFetch, userSession?.token, scrumMasterStatusFilter, scrumMasterSearch]);
+
+  useEffect(() => {
+    if (userSession?.token) {
+      fetchScrumMasters();
+    }
+  }, [fetchScrumMasters, userSession?.token]);
+
+  const handleCreateScrumMaster = async (e) => {
+    e.preventDefault();
+    if (!userSession?.token) {
+      setToast({ message: 'Admin authentication token missing. Please sign in again.', type: 'error' });
+      return;
+    }
+    setSmCreating(true);
+    try {
+      const res = await apiFetch('/api/admin/scrum-masters/create/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(smForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res && res.ok) {
+        setToast({ message: data.message || 'Scrum Master account created successfully!', type: 'success' });
+        setShowCreateScrumMasterModal(false);
+        setSmForm({ first_name: '', last_name: '', user_id: '', email: '', phone: '', password: '', bio: '' });
+        setShowSmPassword(false);
+        fetchScrumMasters();
+        fetchAdminData();
+      } else {
+        setToast({ message: data.error || data.detail || 'Failed to create Scrum Master account.', type: 'error' });
+      }
+    } catch (err) {
+      setToast({ message: 'Network error while creating Scrum Master account.', type: 'error' });
+    } finally {
+      setSmCreating(false);
+    }
+  };
+
+  const handleToggleScrumMasterStatus = async (smObj) => {
+    if (!smObj || !userSession?.token) return;
+    try {
+      const res = await apiFetch(`/api/admin/scrum-masters/${smObj.id}/toggle-status/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res && res.ok) {
+        setToast({ message: data.message || `Scrum Master status updated to ${data.status}.`, type: 'info' });
+        fetchScrumMasters();
+        fetchAdminData();
+      } else {
+        setToast({ message: data.error || data.detail || 'Failed to update Scrum Master status.', type: 'error' });
+      }
+    } catch (err) {
+      setToast({ message: 'Network error updating Scrum Master status.', type: 'error' });
     }
   };
 
@@ -991,6 +1098,7 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
               { id: 'verifications', label: 'Identity Verifications', icon: ShieldCheck, badge: verifications.length },
               { id: 'active_contracts', label: 'Active Contracts', icon: Briefcase, badge: activeContracts.length || metrics.active_contracts_count },
               { id: 'users', label: 'User Moderation', icon: UserCheck },
+              { id: 'scrum_masters', label: 'Scrum Masters', icon: UserCog, badge: scrumMasterSummary.total || null },
               { id: 'governance', label: 'Skill Governance', icon: Tags },
               { id: 'financials', label: 'Escrow & Revenue Ledger', icon: Landmark },
               { id: 'audit', label: 'Security & Audit Logs', icon: ScrollText },
@@ -2703,6 +2811,152 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
           </div>
         )}
 
+        {/* SCRUM MASTERS MANAGEMENT TAB (PHASE 2 - STAGE 1) */}
+        {activeTab === 'scrum_masters' && (
+          <div className="p-8 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="editorial-page-title text-slate-900 flex items-center space-x-2.5">
+                  <UserCog className="w-6 h-6 text-blue-600" />
+                  <span>Scrum Master Accounts</span>
+                </h2>
+                <p className="text-xs text-slate-500 font-medium mt-0.5">
+                  Provision and manage Scrum Master accounts. Public registration is disabled for this role.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowCreateScrumMasterModal(true)}
+                className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-extrabold transition-all cursor-pointer inline-flex items-center space-x-2 shrink-0"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Create Scrum Master</span>
+              </button>
+            </div>
+
+            {!userSession?.token && (
+              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+                Your session is missing a signed Admin token. Please sign out and sign in again to manage Scrum Master accounts.
+              </div>
+            )}
+
+            {/* Summary KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+                <p className="text-xs font-extrabold uppercase text-slate-500">Total Scrum Masters</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{scrumMasterSummary.total}</p>
+              </div>
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+                <p className="text-xs font-extrabold uppercase text-slate-500">Active Accounts</p>
+                <p className="text-2xl font-black text-emerald-600 mt-1">{scrumMasterSummary.active}</p>
+              </div>
+              <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-xs">
+                <p className="text-xs font-extrabold uppercase text-slate-500">Suspended Accounts</p>
+                <p className="text-2xl font-black text-rose-600 mt-1">{scrumMasterSummary.suspended}</p>
+              </div>
+            </div>
+
+            {/* Filter & Search Bar */}
+            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center space-x-2">
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'active', label: 'Active' },
+                  { id: 'suspended', label: 'Suspended' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    onClick={() => setScrumMasterStatusFilter(tab.id)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition-all ${
+                      scrumMasterStatusFilter === tab.id
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={scrumMasterSearch}
+                  onChange={(e) => setScrumMasterSearch(e.target.value)}
+                  placeholder="Search name, email, or User ID..."
+                  className="w-full pl-9 pr-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-blue-500"
+                />
+              </div>
+            </div>
+
+            {/* Scrum Master Roster Table */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
+              <div className="overflow-x-auto w-full">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-600 font-extrabold uppercase">
+                      <th className="pb-3">Name</th>
+                      <th className="pb-3">User ID</th>
+                      <th className="pb-3">Work Email</th>
+                      <th className="pb-3">Assigned Projects</th>
+                      <th className="pb-3">Status</th>
+                      <th className="pb-3">Joined</th>
+                      <th className="pb-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 font-bold">
+                    {scrumMasterLoading ? (
+                      <tr>
+                        <td colSpan="7" className="py-6 text-center text-slate-500 text-xs font-semibold">
+                          Loading Scrum Master accounts...
+                        </td>
+                      </tr>
+                    ) : scrumMasters.length === 0 ? (
+                      <tr>
+                        <td colSpan="7" className="py-8 text-center text-slate-500 text-xs font-semibold">
+                          No Scrum Master accounts found. Click &ldquo;Create Scrum Master&rdquo; to provision one.
+                        </td>
+                      </tr>
+                    ) : (
+                      scrumMasters.map((sm) => (
+                        <tr key={sm.id}>
+                          <td className="py-3.5 text-slate-900">{sm.name}</td>
+                          <td className="py-3.5 text-slate-600">@{sm.user_id}</td>
+                          <td className="py-3.5 text-slate-600">{sm.email}</td>
+                          <td className="py-3.5 text-slate-700">{sm.assigned_projects_count}</td>
+                          <td className="py-3.5">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs ${
+                                sm.status === 'Active'
+                                  ? 'bg-emerald-50 text-emerald-600'
+                                  : 'bg-rose-50 text-rose-600'
+                              }`}
+                            >
+                              {sm.status}
+                            </span>
+                          </td>
+                          <td className="py-3.5 text-slate-500">{sm.joined}</td>
+                          <td className="py-3.5 text-right">
+                            <button
+                              onClick={() => handleToggleScrumMasterStatus(sm)}
+                              className={`px-3 py-1 rounded-xl text-xs cursor-pointer font-bold ${
+                                sm.status === 'Active'
+                                  ? 'bg-rose-50 text-rose-600 hover:bg-rose-100'
+                                  : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'
+                              }`}
+                            >
+                              {sm.status === 'Active' ? 'Suspend' : 'Reactivate'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* TAB: ADMIN PROFILE VIEW */}
         {activeTab === 'profile' && (
           <AdminProfileView
@@ -2735,6 +2989,130 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
         )}
 
 
+
+        {/* MODAL: CREATE SCRUM MASTER */}
+        {showCreateScrumMasterModal && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="p-6 sm:p-7 rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto border bg-white border-slate-200 text-slate-900 shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="editorial-modal-title">Create Scrum Master Account</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateScrumMasterModal(false)}
+                  className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <form onSubmit={handleCreateScrumMaster} className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">First Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={smForm.first_name}
+                      onChange={(e) => setSmForm((prev) => ({ ...prev, first_name: e.target.value }))}
+                      placeholder="e.g. Anjali"
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Last Name</label>
+                    <input
+                      type="text"
+                      value={smForm.last_name}
+                      onChange={(e) => setSmForm((prev) => ({ ...prev, last_name: e.target.value }))}
+                      placeholder="e.g. Nair"
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">User ID / Handle *</label>
+                    <input
+                      type="text"
+                      required
+                      value={smForm.user_id}
+                      onChange={(e) => setSmForm((prev) => ({ ...prev, user_id: e.target.value }))}
+                      placeholder="e.g. anjali_sm"
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Phone</label>
+                    <input
+                      type="text"
+                      value={smForm.phone}
+                      onChange={(e) => setSmForm((prev) => ({ ...prev, phone: e.target.value }))}
+                      placeholder="Optional"
+                      className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Work Email *</label>
+                  <input
+                    type="email"
+                    required
+                    value={smForm.email}
+                    onChange={(e) => setSmForm((prev) => ({ ...prev, email: e.target.value }))}
+                    placeholder="scrum.master@freematch.ai"
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Initial Password (min 6 chars) *</label>
+                  <div className="relative">
+                    <input
+                      type={showSmPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={smForm.password}
+                      onChange={(e) => setSmForm((prev) => ({ ...prev, password: e.target.value }))}
+                      placeholder="••••••••"
+                      className="w-full p-2.5 pr-9 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSmPassword((prev) => !prev)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      {showSmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Role Summary / Notes</label>
+                  <textarea
+                    rows={2}
+                    value={smForm.bio}
+                    onChange={(e) => setSmForm((prev) => ({ ...prev, bio: e.target.value }))}
+                    placeholder="Optional Scrum Master profile notes"
+                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div className="flex justify-end space-x-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateScrumMasterModal(false)}
+                    className="px-4 py-2 font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={smCreating}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {smCreating ? 'Creating...' : 'Create Account'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* MODAL: ADD CATEGORY */}
         {showAddCategoryModal && (

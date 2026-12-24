@@ -117,14 +117,14 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
   useEffect(() => {
     if (initialMode === 'register') {
       setMode('register');
-      setRole((prev) => (prev === 'Admin' ? 'Client' : prev));
+      setRole((prev) => (prev === 'Admin' || prev === 'Scrum Master' ? 'Client' : prev));
     } else if (initialMode === 'login') {
       setMode('login');
     }
   }, [initialMode]);
 
   useEffect(() => {
-    if (mode === 'register' && role === 'Admin') {
+    if (mode === 'register' && (role === 'Admin' || role === 'Scrum Master')) {
       setRole('Client');
     }
   }, [mode, role]);
@@ -164,10 +164,11 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
   }, [registeredUsers]);
 
 
-  // Map internal role values: Client -> client, Freelancer -> freelancer, Admin -> admin
+  // Map internal role values: Client -> client, Freelancer -> freelancer, Scrum Master -> scrum_master, Admin -> admin
   const getMappedRole = (selectedRole) => {
     if (selectedRole === 'Client') return 'client';
     if (selectedRole === 'Freelancer') return 'freelancer';
+    if (selectedRole === 'Scrum Master') return 'scrum_master';
     return 'admin';
   };
 
@@ -227,8 +228,8 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
     if (mode === 'register') {
       setMessage(null);
 
-      if (targetRole === 'admin') {
-        setMessage({ type: 'error', text: 'Admin registration is disabled. Only Client and Freelancer accounts can be created.' });
+      if (targetRole === 'admin' || targetRole === 'scrum_master') {
+        setMessage({ type: 'error', text: 'Public registration is only available for Client and Freelancer accounts.' });
         return;
       }
 
@@ -310,7 +311,7 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
         if (response.ok) {
           const data = await response.json();
           setRegisteredUsers((prev) => [...prev, newUserObj]);
-          setUserSession(data.user || newUserObj);
+          setUserSession({ ...(data.user || newUserObj), token: data.token });
         } else {
           const errData = await response.json().catch(() => ({ detail: 'Registration failed' }));
           setMessage({ type: 'error', text: errData.error || errData.detail || errData.message || 'Registration failed' });
@@ -363,7 +364,8 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
       if (response.ok) {
         setUserSession({
           ...data.user,
-          role: data.user.role || targetRole
+          role: data.user.role || targetRole,
+          token: data.token,
         });
         setMessage(null);
         return;
@@ -814,16 +816,16 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
                 </p>
               </div>
 
-              {/* Role Segmented Switcher (Client | Freelancer for Register; Client | Freelancer | Admin for Sign In) */}
+              {/* Role Segmented Switcher (Client | Freelancer for Register; Client | Freelancer | Scrum Master | Admin for Sign In) */}
               <div className={`mb-6 p-1 rounded-2xl flex space-x-1 border transition-colors ${
                 isDark ? 'bg-[#0c162d] border-slate-800/80' : 'bg-slate-100 border-slate-200'
               }`}>
-                {(mode === 'register' ? ['Client', 'Freelancer'] : ['Client', 'Freelancer', 'Admin']).map((r) => (
+                {(mode === 'register' ? ['Client', 'Freelancer'] : ['Client', 'Freelancer', 'Scrum Master', 'Admin']).map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setRole(r)}
-                    className={`flex-1 py-2.5 px-3 text-xs font-bold rounded-xl transition-all duration-200 cursor-pointer ${
+                    className={`flex-1 py-2.5 px-2 text-[11px] sm:text-xs font-bold rounded-xl transition-all duration-200 cursor-pointer whitespace-nowrap ${
                       role === r
                         ? 'bg-[#0d5be1] text-white shadow-[0_0_15px_rgba(13,91,225,0.4)]'
                         : isDark ? 'text-slate-600 dark:text-slate-300 hover:text-white' : 'text-slate-600 hover:text-slate-900'

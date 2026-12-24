@@ -2,8 +2,16 @@ import os
 import json
 import io
 from django.http import HttpResponse
-from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.decorators import api_view, permission_classes, authentication_classes
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from .auth_utils import (
+    issue_auth_token,
+    SignedBearerAuthentication,
+    IsAdminRole,
+    IsScrumMasterRole,
+    get_user_role,
+)
 from rest_framework.response import Response
 from rest_framework import status
 from django.contrib.auth.models import User
@@ -220,10 +228,10 @@ def register_user(request):
     password = data.get('password', '')
     first_name = data.get('first_name', '')
     last_name = data.get('last_name', '')
-    role = data.get('role', 'client').lower()
+    role = data.get('role', 'client').strip().lower().replace('-', '_').replace(' ', '_')
 
-    if role in ['admin', 'administrator'] or data.get('is_staff') or data.get('is_superuser'):
-        return Response({"error": "Admin account registration is disabled. Public registration is only available for Client and Freelancer accounts."}, status=status.HTTP_400_BAD_REQUEST)
+    if role in ['admin', 'administrator', 'scrum_master'] or data.get('is_staff') or data.get('is_superuser'):
+        return Response({"error": "Public registration is only available for Client and Freelancer accounts. Admin and Scrum Master accounts cannot be self-registered."}, status=status.HTTP_400_BAD_REQUEST)
 
     if role not in ['client', 'freelancer']:
         return Response({"error": "Invalid registration role. Only Client and Freelancer accounts can be registered."}, status=status.HTTP_400_BAD_REQUEST)
@@ -266,6 +274,7 @@ def register_user(request):
 
         return Response({
             "message": "User registered successfully in PostgreSQL",
+            "token": issue_auth_token(user),
             "user": {
                 "user_id": user.username,
                 "first_name": user.first_name,
@@ -350,7 +359,7 @@ def login_user(request):
             return Response({"error": "Invalid password for this account. Please check your credentials."}, status=status.HTTP_401_UNAUTHORIZED)
         return Response({"error": "Invalid Email ID / User ID or password. Please check your credentials or click Sign Up to register."}, status=status.HTTP_401_UNAUTHORIZED)
 
-    req_role = data.get('role', '').strip().lower()
+    req_role = data.get('role', '').strip().lower().replace('-', '_').replace(' ', '_')
     default_role = req_role if req_role in ['client', 'freelancer'] else 'client'
     try:
         profile = user.profile
@@ -361,12 +370,17 @@ def login_user(request):
     if user.is_superuser or user.is_staff or (profile.role and profile.role.lower() in ['admin', 'administrator']):
         actual_role = 'admin'
     else:
-        actual_role = profile.role.lower() if profile.role else 'client'
+        actual_role = (profile.role.strip().lower().replace('-', '_').replace(' ', '_') if profile.role else 'client')
 
     # Strict role validation: reject if requested role does not match account actual_role
     if req_role and req_role != actual_role:
-        role_labels = {'client': 'Client', 'freelancer': 'Freelancer', 'admin': 'Admin'}
-        actual_label = role_labels.get(actual_role, actual_role.capitalize())
+        role_labels = {
+            'client': 'Client',
+            'freelancer': 'Freelancer',
+            'scrum_master': 'Scrum Master',
+            'admin': 'Admin',
+        }
+        actual_label = role_labels.get(actual_role, actual_role.replace('_', ' ').title())
         return Response({
             "error": f"Incorrect account type. This account is registered as a {actual_label}. Please select {actual_label} to log in."
         }, status=status.HTTP_403_FORBIDDEN)
@@ -425,6 +439,7 @@ def login_user(request):
 
     return Response({
         "message": "Login successful",
+        "token": issue_auth_token(user),
         "user": {
             "user_id": user.username,
             "first_name": user.first_name,
@@ -4941,7 +4956,8 @@ def admin_dashboard_api(request):
                 continue
 
             name = f"{u.first_name} {u.last_name}".strip() or u.username
-            role = prof.role.capitalize() if prof and prof.role else 'Client'
+            role_labels_disp = {'client': 'Client', 'freelancer': 'Freelancer', 'scrum_master': 'Scrum Master'}
+            role = role_labels_disp.get(prof_role, prof.role.replace('_', ' ').title() if prof and prof.role else 'Client')
             is_suspended = (prof.is_deactivated if prof else False) or (not u.is_active)
             user_list.append({
                 'id': f"u_{u.id}",
@@ -7765,3 +7781,223 @@ def sync_real_data_api(request):
             "error": str(e),
             "traceback": traceback.format_exc()
         }, status=status.HTTP_200_OK)
+
+
+# ==============================================================================
+# PHASE 2 - STAGE 1: SCRUM MASTER USER ROLE & ACCOUNT MANAGEMENT APIS
+# ==============================================================================
+
+def _serialize_scrum_master(u):
+    """Serialize a Scrum Master User + UserProfile for Admin & SM APIs."""
+    prof = getattr(u, 'profile', None)
+    name = f"{u.first_name} {u.last_name}".strip() or u.username
+    is_suspended = (not u.is_active) or (prof and prof.deactivation_period == 'Suspended by Admin')
+    # Stage 2 will add ScrumAssignment; return real active count if relation exists, else 0
+    assigned_count = 0
+    if hasattr(u, 'scrum_assignments'):
+        try:
+            assigned_count = u.scrum_assignments.filter(released_at__isnull=True).count()
+        except Exception:
+            assigned_count = 0
+
+    return {
+        "id": u.id,
+        "user_id": u.username,
+        "username": u.username,
+        "first_name": u.first_name,
+        "last_name": u.last_name,
+        "name": name,
+        "email": u.email,
+        "phone": prof.phone if prof else '',
+        "bio": prof.bio if prof else '',
+        "role": "scrum_master",
+        "role_display": "Scrum Master",
+        "status": "Suspended" if is_suspended else "Active",
+        "is_active": u.is_active,
+        "avatar_url": prof.avatar_url if prof else '',
+        "assigned_projects_count": assigned_count,
+        "joined": format_ist_date(u.date_joined) if u.date_joined else 'Recently',
+        "created_at": u.date_joined.isoformat() if u.date_joined else None,
+    }
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def admin_scrum_masters_list_api(request):
+    """Admin-only: List all Scrum Master accounts with account details and assigned project counts."""
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    search_q = (request.GET.get('search') or '').strip()
+
+    qs = User.objects.filter(
+        profile__role__iexact='scrum_master',
+        is_staff=False,
+        is_superuser=False,
+    ).select_related('profile').order_by('-date_joined')
+
+    if search_q:
+        qs = qs.filter(
+            Q(username__icontains=search_q)
+            | Q(email__icontains=search_q)
+            | Q(first_name__icontains=search_q)
+            | Q(last_name__icontains=search_q)
+        )
+
+    all_items = [_serialize_scrum_master(u) for u in qs]
+    active_count = sum(1 for item in all_items if item['status'] == 'Active')
+    suspended_count = sum(1 for item in all_items if item['status'] == 'Suspended')
+
+    if status_filter == 'active':
+        filtered_items = [item for item in all_items if item['status'] == 'Active']
+    elif status_filter == 'suspended':
+        filtered_items = [item for item in all_items if item['status'] == 'Suspended']
+    else:
+        filtered_items = all_items
+
+    return Response({
+        "scrum_masters": filtered_items,
+        "summary": {
+            "total": len(all_items),
+            "active": active_count,
+            "suspended": suspended_count,
+        }
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def admin_create_scrum_master_api(request):
+    """Admin-only: Create a new Scrum Master user account."""
+    from django.db import transaction
+
+    data = request.data or {}
+    first_name = str(data.get('first_name', '')).strip()
+    last_name = str(data.get('last_name', '')).strip()
+    email = str(data.get('email', '')).strip().lower()
+    raw_user_id = str(data.get('user_id', data.get('username', ''))).strip().lower()
+    username = raw_user_id if raw_user_id else email
+    password = str(data.get('password', ''))
+    phone = str(data.get('phone', '')).strip()
+    bio = str(data.get('bio', '')).strip()
+
+    if not first_name:
+        return Response({"error": "First name is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not email or '@' not in email:
+        return Response({"error": "A valid work email address is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not username:
+        return Response({"error": "User ID / Username is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if len(password) < 6:
+        return Response({"error": "Password must be at least 6 characters long."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if User.objects.filter(email__iexact=email).exists():
+        return Response({"error": f"An account with email '{email}' already exists."}, status=status.HTTP_400_BAD_REQUEST)
+    if User.objects.filter(username__iexact=username).exists():
+        return Response({"error": f"User ID / Username '{username}' is already taken."}, status=status.HTTP_400_BAD_REQUEST)
+
+    with transaction.atomic():
+        user = User.objects.create_user(
+            username=username,
+            email=email,
+            password=password,
+            first_name=first_name,
+            last_name=last_name,
+            is_staff=False,
+            is_superuser=False,
+            is_active=True,
+        )
+        UserProfile.objects.create(
+            user=user,
+            role='scrum_master',
+            phone=phone,
+            bio=bio or 'Project Scrum Master assigned by platform administration.',
+            verified=True,
+            verification_status='Verified',
+        )
+        create_event_notification(
+            user=user,
+            notification_type='general',
+            title='Scrum Master Account Created',
+            message=f"Welcome {first_name}! Your Scrum Master account has been provisioned by platform administration.",
+            source_id=str(user.id),
+            event_key=f"{user.id}:SCRUM_MASTER_CREATED",
+        )
+
+    user = User.objects.select_related('profile').get(id=user.id)
+    return Response({
+        "message": f"Scrum Master account '{username}' created successfully.",
+        "scrum_master": _serialize_scrum_master(user),
+    }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsAdminRole])
+def admin_toggle_scrum_master_status_api(request, pk):
+    """Admin-only: Suspend or reactivate a Scrum Master account."""
+    target_user = User.objects.select_related('profile').filter(
+        id=pk,
+        profile__role__iexact='scrum_master',
+        is_staff=False,
+        is_superuser=False,
+    ).first()
+    if not target_user:
+        return Response({"error": "Scrum Master account not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    prof = target_user.profile
+    is_currently_suspended = (not target_user.is_active) or (prof.deactivation_period == 'Suspended by Admin')
+    new_suspended = not is_currently_suspended
+    now = timezone.now()
+
+    if new_suspended:
+        target_user.is_active = False
+        prof.is_deactivated = True
+        prof.deactivation_period = 'Suspended by Admin'
+        prof.deactivated_at = now
+    else:
+        target_user.is_active = True
+        prof.is_deactivated = False
+        prof.deactivation_period = ''
+        prof.deactivated_at = None
+        prof.deactivation_until = None
+
+    target_user.save(update_fields=['is_active'])
+    prof.save(update_fields=['is_deactivated', 'deactivation_period', 'deactivated_at', 'deactivation_until'])
+
+    create_event_notification(
+        user=target_user,
+        notification_type='general',
+        title='Account Status Updated' if not new_suspended else 'Account Suspended',
+        message=(
+            'Your Scrum Master account has been reactivated by platform administration.'
+            if not new_suspended
+            else 'Your Scrum Master account has been suspended by platform administration.'
+        ),
+        source_id=str(target_user.id),
+        event_key=f"{target_user.id}:SM_STATUS_TOGGLE:{new_suspended}:{int(now.timestamp())}",
+    )
+
+    return Response({
+        "message": f"Scrum Master '{target_user.username}' status updated to {'Suspended' if new_suspended else 'Active'}.",
+        "status": "Suspended" if new_suspended else "Active",
+        "scrum_master": _serialize_scrum_master(target_user),
+    }, status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_dashboard_api(request):
+    """Scrum Master-only: Return authenticated Scrum Master account details and real dashboard counts."""
+    sm_user = User.objects.select_related('profile').get(id=request.user.id)
+    sm_data = _serialize_scrum_master(sm_user)
+    unread_notifs = Notification.objects.filter(user=sm_user, is_read=False).count()
+
+    return Response({
+        "account": sm_data,
+        "metrics": {
+            "assigned_projects_count": sm_data['assigned_projects_count'],
+            "unread_notifications_count": unread_notifs,
+        },
+        "assigned_projects": [],
+    }, status=status.HTTP_200_OK)

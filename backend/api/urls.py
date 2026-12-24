@@ -79,5 +79,11 @@ urlpatterns = [
     # GLOBAL SEARCH ROUTE
     path('search/', views.global_search_api, name='global_search_api'),
     path('sync-real-data/', views.sync_real_data_api, name='sync_real_data_api'),
+
+    # PHASE 2 - STAGE 1: SCRUM MASTER ROLE & ADMIN MANAGEMENT ROUTES
+    path('admin/scrum-masters/', views.admin_scrum_masters_list_api, name='admin_scrum_masters_list_api'),
+    path('admin/scrum-masters/create/', views.admin_create_scrum_master_api, name='admin_create_scrum_master_api'),
+    path('admin/scrum-masters/<int:pk>/toggle-status/', views.admin_toggle_scrum_master_status_api, name='admin_toggle_scrum_master_status_api'),
+    path('scrum-master/dashboard/', views.scrum_master_dashboard_api, name='scrum_master_dashboard_api'),
 ]
 
