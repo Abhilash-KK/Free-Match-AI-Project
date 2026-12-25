@@ -1,15 +1,38 @@
 import os
 import sys
 import django
+from django.apps import apps
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend_project.settings')
-django.setup()
+if not apps.ready:
+    django.setup()
 
 from django.core.management import call_command
 from django.db import connection
 
-def run():
+def run(argv=None):
+    # Safety guard: NEVER allow restore_local_backup.py to execute against Render, Supabase,
+    # any DATABASE_URL environment, or without explicit interactive local-only flags.
+    args = argv if argv is not None else sys.argv[1:]
+    if os.environ.get('DATABASE_URL') or os.environ.get('RENDER') or os.environ.get('RENDER_SERVICE_ID'):
+        print("ABORTED: restore_local_backup.py is strictly blocked when DATABASE_URL or RENDER is configured.")
+        return False
+
+    from django.conf import settings
+    db_cfg = settings.DATABASES.get('default', {})
+    db_host = (db_cfg.get('HOST') or '').strip().lower()
+    if db_host not in ('localhost', '127.0.0.1', ''):
+        print(f"ABORTED: restore_local_backup.py cannot run against non-local host '{db_host}'.")
+        return False
+
+    if '--confirm-local-restore' not in args or os.environ.get('ALLOW_DESTRUCTIVE_LOCAL_RESTORE') != 'YES_LOCAL_ONLY':
+        print(
+            "DISABLED BY DEFAULT: Refusing destructive local restore. "
+            "Pass --confirm-local-restore with ALLOW_DESTRUCTIVE_LOCAL_RESTORE=YES_LOCAL_ONLY on localhost only."
+        )
+        return False
+
     print("Preparing database for exact local backup import...")
     candidates = [
         os.path.join(os.path.dirname(os.path.abspath(__file__)), 'real_project_data.json'),

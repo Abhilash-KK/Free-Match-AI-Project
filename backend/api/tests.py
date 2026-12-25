@@ -2249,3 +2249,115 @@ class ScrumMasterStage6Tests(APITestCase):
             self.assertEqual(res.status_code, status.HTTP_200_OK)
             self.assertEqual(res['Content-Type'], 'application/pdf')
             self.assertTrue(res.content.startswith(b'%PDF-'))
+
+
+class ProductionDataSafetyTests(APITestCase):
+    def setUp(self):
+        self.cat = SkillCategory.objects.create(name='Web Development')
+        self.client_user = User.objects.create_user(
+            username='prod_safe_client',
+            email='prodclient@freematch.ai',
+            password='Password123!',
+            first_name='Alan',
+            last_name='V B',
+        )
+        UserProfile.objects.create(user=self.client_user, role='client', verified=True)
+        self.sm_user = User.objects.create_user(
+            username='prod_safe_sm',
+            email='prodsm@freematch.ai',
+            password='Password123!',
+        )
+        UserProfile.objects.create(user=self.sm_user, role='scrum_master', verified=True)
+        self.admin_user = User.objects.create_user(
+            username='prod_safe_admin',
+            email='prodadmin@freematch.ai',
+            password='Password123!',
+            is_staff=True,
+            is_superuser=True,
+        )
+        UserProfile.objects.create(user=self.admin_user, role='admin', verified=True)
+        self.project = Project.objects.create(
+            client=self.client_user,
+            title='Production Safe Verification Project',
+            description='Must persist cleanly across migrations and deployments.',
+            budget='₹15,000',
+            duration='2 Weeks',
+            category=self.cat,
+            status='Open',
+            approval_status='Approved',
+        )
+        self.assignment = ScrumAssignment.objects.create(
+            project=self.project,
+            scrum_master=self.sm_user,
+            assigned_by=self.admin_user,
+        )
+
+    def test_sync_real_data_endpoint_removed_and_inaccessible_to_all_roles(self):
+        from api import views as api_views
+        self.assertFalse(hasattr(api_views, 'sync_real_data_api'))
+
+        # Anonymous access denied/removed
+        self.assertEqual(self.client.get('/api/sync-real-data/').status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.post('/api/sync-real-data/').status_code, status.HTTP_404_NOT_FOUND)
+
+        # Authenticated roles (client, scrum_master, admin) also cannot trigger any data wipe/reload
+        for uname, role in [
+            ('prod_safe_client', 'client'),
+            ('prod_safe_sm', 'scrum_master'),
+            ('prod_safe_admin', 'admin'),
+        ]:
+            res = self.client.post('/api/auth/login/', {'identifier': uname, 'password': 'Password123!', 'role': role}, format='json')
+            self.assertEqual(res.status_code, status.HTTP_200_OK)
+            self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {res.data['token']}")
+            self.assertEqual(self.client.get('/api/sync-real-data/').status_code, status.HTTP_404_NOT_FOUND)
+            self.assertEqual(self.client.post('/api/sync-real-data/').status_code, status.HTTP_404_NOT_FOUND)
+
+        # Existing database records remain 100% intact
+        self.assertTrue(User.objects.filter(username='prod_safe_client').exists())
+        self.assertTrue(User.objects.filter(username='prod_safe_sm').exists())
+        self.assertTrue(Project.objects.filter(id=self.project.id).exists())
+        self.assertTrue(ScrumAssignment.objects.filter(id=self.assignment.id, released_at__isnull=True).exists())
+
+    def test_deployment_build_sh_has_no_restore_or_reset_commands(self):
+        from django.conf import settings
+        build_sh_path = os.path.join(settings.BASE_DIR, 'build.sh')
+        with open(build_sh_path, 'r', encoding='utf-8') as f:
+            content = f.read()
+
+        self.assertIn('python manage.py collectstatic --no-input', content)
+        self.assertIn('python manage.py migrate', content)
+        for forbidden in ('restore_local_backup', 'loaddata', 'flush', 'TRUNCATE', 'DROP TABLE', 'seed_data', '.delete('):
+            self.assertNotIn(forbidden, content)
+
+    def test_restore_local_backup_is_blocked_without_explicit_local_opt_in(self):
+        from unittest.mock import patch
+        import restore_local_backup
+
+        # Blocked on default invocation (even when DATABASE_URL is unset locally)
+        with patch.dict(os.environ, {'DATABASE_URL': '', 'RENDER': '', 'ALLOW_DESTRUCTIVE_LOCAL_RESTORE': ''}, clear=False):
+            self.assertFalse(restore_local_backup.run([]))
+        # Blocked whenever DATABASE_URL or RENDER is present, even with flags
+        with patch.dict(os.environ, {
+            'DATABASE_URL': 'postgres://user:pass@db.example.supabase.co:5432/postgres',
+            'ALLOW_DESTRUCTIVE_LOCAL_RESTORE': 'YES_LOCAL_ONLY',
+        }, clear=False):
+            self.assertFalse(restore_local_backup.run(['--confirm-local-restore']))
+        with patch.dict(os.environ, {
+            'RENDER': 'true',
+            'ALLOW_DESTRUCTIVE_LOCAL_RESTORE': 'YES_LOCAL_ONLY',
+        }, clear=False):
+            self.assertFalse(restore_local_backup.run(['--confirm-local-restore']))
+
+        # Pre-existing records remain untouched
+        self.assertEqual(Project.objects.filter(id=self.project.id).count(), 1)
+        self.assertEqual(User.objects.filter(username='prod_safe_sm').count(), 1)
+
+    def test_normal_deployment_commands_preserve_existing_records(self):
+        from django.core.management import call_command
+        call_command('check')
+        call_command('migrate', verbosity=0)
+
+        self.assertTrue(User.objects.filter(username='prod_safe_client', first_name='Alan').exists())
+        self.assertTrue(User.objects.filter(username='prod_safe_sm').exists())
+        self.assertTrue(Project.objects.filter(id=self.project.id).exists())
+        self.assertTrue(ScrumAssignment.objects.filter(id=self.assignment.id, released_at__isnull=True).exists())
