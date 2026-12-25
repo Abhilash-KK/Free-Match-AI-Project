@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 from django.contrib.auth.models import User
 from django.db import IntegrityError
@@ -1850,6 +1851,64 @@ class ScrumMasterStage5Tests(APITestCase):
             self.client.patch(f'/api/meetings/{mt_id}/action-items/{ai_id}/', {'status': 'Completed'}, format='json').status_code,
             status.HTTP_200_OK,
         )
+
+    def test_jitsi_join_config_normalization_and_jwt_domain_guard(self):
+        from unittest.mock import patch
+        today_str = timezone.localdate().isoformat()
+        sm_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
+        fl_tok = self._login('fl_s5_a', 'FreelancerPass123!', 'freelancer')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
+
+        create_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Jitsi Config Guard Test',
+                'meeting_type': 'Daily Scrum',
+                'meeting_date': today_str,
+                'start_time': '11:00',
+                'end_time': '11:30',
+                'invited_participant_ids': [self.client_a.id, self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        mt_id = create_res.data['meeting']['id']
+
+        # 1. Public meet.jit.si with accidentally configured HS256 JWT creds must normalize domain and suppress JWT
+        with patch.dict(os.environ, {
+            'JITSI_DOMAIN': 'https://meet.jit.si/',
+            'JITSI_APP_ID': 'test-app-id',
+            'JITSI_APP_SECRET': 'super-secret-value-never-leak',
+        }, clear=False):
+            join_pub = self.client.post(f'/api/meetings/{mt_id}/join/')
+            self.assertEqual(join_pub.status_code, status.HTTP_200_OK)
+            j_cfg = join_pub.data['jitsi']
+            self.assertEqual(j_cfg['jitsi_domain'], 'meet.jit.si')
+            self.assertIsNone(j_cfg['jwt'])
+            self.assertEqual(j_cfg['jitsi_security_mode'], 'public_domain_jwt_ignored')
+            self.assertFalse(j_cfg['is_moderator'])
+            self.assertNotIn('super-secret-value-never-leak', str(join_pub.data))
+            self.assertNotIn('test-app-id', str(join_pub.data))
+
+        # 2. Custom self-hosted domain with JWT creds generates HS256 JWT and sets moderator strictly for SM
+        with patch.dict(os.environ, {
+            'JITSI_DOMAIN': 'https://jitsi.example.com/some-path',
+            'JITSI_APP_ID': 'freematch-app',
+            'JITSI_APP_SECRET': 'self-hosted-secret-key',
+        }, clear=False):
+            join_sm = self.client.post(f'/api/meetings/{mt_id}/join/')
+            self.assertEqual(join_sm.status_code, status.HTTP_200_OK)
+            self.assertEqual(join_sm.data['jitsi']['jitsi_domain'], 'jitsi.example.com')
+            self.assertEqual(join_sm.data['jitsi']['jitsi_security_mode'], 'jwt_authenticated')
+            self.assertTrue(join_sm.data['jitsi']['is_moderator'])
+            self.assertIsNotNone(join_sm.data['jitsi']['jwt'])
+            self.assertNotIn('self-hosted-secret-key', str(join_sm.data))
+
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {fl_tok}')
+            join_fl = self.client.post(f'/api/meetings/{mt_id}/join/')
+            self.assertEqual(join_fl.status_code, status.HTTP_200_OK)
+            self.assertFalse(join_fl.data['jitsi']['is_moderator'])
+            self.assertIsNotNone(join_fl.data['jitsi']['jwt'])
 
 
 class ScrumMasterStage6Tests(APITestCase):

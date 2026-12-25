@@ -10365,6 +10365,31 @@ def _parse_time_field(raw_val):
     return None
 
 
+PUBLIC_NO_HS256_JITSI_DOMAINS = (
+    'meet.jit.si',
+    'www.meet.jit.si',
+    '8x8.vc',
+    'jaas.8x8.vc',
+)
+
+
+def _normalize_jitsi_domain(raw_domain):
+    """Normalize and validate JITSI_DOMAIN into a clean host[:port] value."""
+    val = (raw_domain or '').strip()
+    if not val:
+        return 'meet.jit.si'
+    val = re.sub(r'^https?://', '', val, flags=re.IGNORECASE)
+    val = val.split('/')[0].split('?')[0].split('#')[0].strip().lower()
+    if not val or not re.match(r'^[a-z0-9.-]+(:\d{1,5})?$', val):
+        return 'meet.jit.si'
+    return val
+
+
+def _is_public_no_hs256_jitsi_domain(domain):
+    host = (domain or '').split(':')[0].lower()
+    return host in PUBLIC_NO_HS256_JITSI_DOMAINS
+
+
 def _b64url_encode(data_bytes):
     return base64.urlsafe_b64encode(data_bytes).rstrip(b'=').decode('ascii')
 
@@ -10372,11 +10397,15 @@ def _b64url_encode(data_bytes):
 def _build_jitsi_jwt(domain, room_name, user, is_moderator=False):
     """
     Build a signed HS256 Jitsi JWT ONLY if JITSI_APP_ID and JITSI_APP_SECRET are configured
-    in backend environment variables. Never exposes secrets to frontend.
+    for a self-hosted JWT-compatible domain. Public domains (e.g. meet.jit.si, 8x8.vc) reject
+    custom HS256 JWTs, so never emit incompatible tokens to them. Never exposes secrets.
     """
+    clean_domain = _normalize_jitsi_domain(domain)
+    if _is_public_no_hs256_jitsi_domain(clean_domain):
+        return None
     app_id = os.environ.get('JITSI_APP_ID', '').strip()
     app_secret = os.environ.get('JITSI_APP_SECRET', '').strip()
-    if not app_id or not app_secret:
+    if not app_id or not app_secret or not room_name:
         return None
 
     now_epoch = int(timezone.now().timestamp())
@@ -10385,7 +10414,7 @@ def _build_jitsi_jwt(domain, room_name, user, is_moderator=False):
     payload = {
         "aud": "jitsi",
         "iss": app_id,
-        "sub": domain,
+        "sub": clean_domain,
         "room": room_name,
         "exp": now_epoch + 7200,
         "nbf": now_epoch - 30,
@@ -10414,10 +10443,33 @@ def _build_jitsi_jwt(domain, room_name, user, is_moderator=False):
 
 def _get_jitsi_join_config(meeting, user):
     """Return Jitsi connection config strictly for an already-authorized participant."""
-    domain = os.environ.get('JITSI_DOMAIN', 'meet.jit.si').strip() or 'meet.jit.si'
+    domain = _normalize_jitsi_domain(os.environ.get('JITSI_DOMAIN', 'meet.jit.si'))
     is_mod = get_user_role(user) == 'scrum_master'
-    jwt_token = _build_jitsi_jwt(domain, meeting.room_name, user, is_moderator=is_mod)
+    has_jwt_creds = bool(os.environ.get('JITSI_APP_ID', '').strip() and os.environ.get('JITSI_APP_SECRET', '').strip())
+    incompatible_jwt = has_jwt_creds and _is_public_no_hs256_jitsi_domain(domain)
+    jwt_token = None if incompatible_jwt else _build_jitsi_jwt(domain, meeting.room_name, user, is_moderator=is_mod)
     display_name = f"{user.first_name} {user.last_name}".strip() or user.username
+    host_only = domain.split(':')[0].lower()
+
+    if jwt_token:
+        security_mode = "jwt_authenticated"
+        security_notice = "Authenticated Jitsi JWT room enabled."
+    elif incompatible_jwt:
+        security_mode = "public_domain_jwt_ignored"
+        security_notice = (
+            f"Custom Jitsi HS256 JWT credentials are ignored because '{domain}' does not accept custom HS256 JWTs. "
+            "Configure a self-hosted Jitsi JWT domain in JITSI_DOMAIN for token-authenticated rooms."
+        )
+    elif host_only in ('meet.jit.si', 'www.meet.jit.si'):
+        security_mode = "public_domain_unauthenticated"
+        security_notice = (
+            "FreeMatch AI enforces project membership before joining, while public meet.jit.si requires at least one participant "
+            "to sign in as moderator inside Jitsi when starting a new room unless a self-hosted Jitsi server is configured."
+        )
+    else:
+        security_mode = "custom_domain_unauthenticated"
+        security_notice = f"Connected via configured Jitsi host ({domain}). Set JITSI_APP_ID and JITSI_APP_SECRET for JWT authentication."
+
     return {
         "jitsi_domain": domain,
         "room_name": meeting.room_name,
@@ -10425,12 +10477,8 @@ def _get_jitsi_join_config(meeting, user):
         "email": user.email or '',
         "jwt": jwt_token,
         "is_moderator": is_mod if jwt_token else False,
-        "jitsi_security_mode": "jwt_authenticated" if jwt_token else "public_domain_unauthenticated",
-        "security_notice": (
-            "Authenticated Jitsi JWT room enabled."
-            if jwt_token
-            else "FreeMatch AI enforces project membership before joining or recording attendance, but public meet.jit.si does not enforce server-side room authentication or lobby moderation without a self-hosted Jitsi JWT deployment."
-        ),
+        "jitsi_security_mode": security_mode,
+        "security_notice": security_notice,
     }
 
 

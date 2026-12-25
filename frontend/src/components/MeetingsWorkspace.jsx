@@ -518,6 +518,7 @@ const MeetingsWorkspace = ({
       {/* Embedded Active Jitsi Room */}
       {activeJitsiSession && (
         <JitsiMeetingRoom
+          key={activeJitsiSession.meeting?.id || 'active-jitsi'}
           meeting={activeJitsiSession.meeting}
           jitsiConfig={activeJitsiSession.jitsi}
           onLeaveMeeting={handleLeaveEmbeddedMeeting}
