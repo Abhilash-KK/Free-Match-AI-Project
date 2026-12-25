@@ -5,11 +5,13 @@
  */
 
 // 1. NAME VALIDATION
-export const validateName = (name = '', fieldLabel = 'Name') => {
+export const validateName = (name = '', fieldLabel = 'Name', minLength = 2) => {
   if (typeof name !== 'string') return { valid: false, error: `${fieldLabel} is required.` };
   const clean = name.trim();
   if (!clean) return { valid: false, error: `${fieldLabel} cannot be empty or whitespace only.` };
-  if (clean.length < 2) return { valid: false, error: `${fieldLabel} must be at least 2 characters long.` };
+  if (clean.length < minLength) {
+    return { valid: false, error: `${fieldLabel} must be at least ${minLength} character${minLength === 1 ? '' : 's'} long.` };
+  }
   if (clean.length > 60) return { valid: false, error: `${fieldLabel} cannot exceed 60 characters.` };
 
   // Reject numbers or repeated punctuation

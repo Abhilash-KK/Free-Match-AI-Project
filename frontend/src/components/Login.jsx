@@ -239,7 +239,7 @@ const Login = ({ userSession, setUserSession, onNavigate, initialMode = 'login',
         return;
       }
 
-      const vLastName = validateName(lastName, 'Last Name');
+      const vLastName = validateName(lastName, 'Last Name', 1);
       if (!vLastName.valid) {
         setMessage({ type: 'error', text: vLastName.error });
         return;
