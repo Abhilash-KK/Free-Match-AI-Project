@@ -99,6 +99,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [showPostProjectModal, setShowPostProjectModal] = useState(false);
+  const [projectFormError, setProjectFormError] = useState('');
   const [toast, setToast] = useState(null); // { message, type }
   const [confirmingPayMilestone, setConfirmingPayMilestone] = useState(null);
   const [reviewingMilestone, setReviewingMilestone] = useState(null);
@@ -1869,27 +1870,32 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
   // Handlers
   const handlePostProject = async (e) => {
     e.preventDefault();
+    setProjectFormError('');
+    const failProjectValidation = (msg) => {
+      setProjectFormError(msg);
+      setToast({ message: msg, type: 'error' });
+    };
 
     // 1. Required Field & Format Validations
     const cleanTitle = (projectTitle || '').trim();
     if (!cleanTitle || cleanTitle.length < 3) {
-      setToast({ message: 'Project Title is required (at least 3 characters).', type: 'error' });
+      failProjectValidation('Project Title is required (at least 3 characters).');
       return;
     }
 
     if (!category || !category.trim()) {
-      setToast({ message: 'Please select a project category.', type: 'error' });
+      failProjectValidation('Please select a project category.');
       return;
     }
 
     const numBudget = parseFloat(budget) || 0;
     if (numBudget <= 0) {
-      setToast({ message: 'Please enter a valid project budget (minimum ₹100).', type: 'error' });
+      failProjectValidation('Please enter a valid project budget (minimum ₹100).');
       return;
     }
 
     if (!duration || !duration.trim()) {
-      setToast({ message: 'Please select an estimated project duration.', type: 'error' });
+      failProjectValidation('Please select an estimated project duration.');
       return;
     }
 
@@ -1897,13 +1903,13 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
       ? skillsReq
       : (typeof skillsReq === 'string' ? skillsReq.split(',').map(s => s.trim()).filter(Boolean) : []);
     if (skillsArr.length === 0) {
-      setToast({ message: 'Please provide at least one required skill.', type: 'error' });
+      failProjectValidation('Please provide at least one required skill.');
       return;
     }
 
     const cleanDesc = (description || '').trim();
     if (!cleanDesc || cleanDesc.length < 20) {
-      setToast({ message: 'Please provide a detailed project description (at least 20 characters).', type: 'error' });
+      failProjectValidation('Please provide a detailed project description (at least 20 characters).');
       return;
     }
 
@@ -1914,16 +1920,13 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
         m => !m.title || !m.title.trim() || isNaN(parseFloat(m.amount)) || parseFloat(m.amount) <= 0
       );
       if (invalidMilestone) {
-        setToast({ message: 'Each milestone must have a valid title and positive amount greater than 0.', type: 'error' });
+        failProjectValidation('Each milestone must have a valid title and positive amount greater than 0.');
         return;
       }
 
       const totalMilestoneSum = msArr.reduce((acc, m) => acc + (parseFloat(m.amount) || 0), 0);
       if (Math.abs(totalMilestoneSum - numBudget) >= 0.01) {
-        setToast({
-          message: `Milestone total (₹${totalMilestoneSum.toLocaleString()}) must exactly match the project budget (₹${numBudget.toLocaleString()}).`,
-          type: 'error'
-        });
+        failProjectValidation(`Milestone total (₹${totalMilestoneSum.toLocaleString()}) must exactly match the project budget (₹${numBudget.toLocaleString()}).`);
         return;
       }
     }
@@ -5641,7 +5644,7 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
                   </div>
                   <button 
                     type="button" 
-                    onClick={() => { setShowPostProjectModal(false); setMilestoneItems([]); setActiveResumedDraftId(null); }}
+                    onClick={() => { setShowPostProjectModal(false); setProjectFormError(''); setMilestoneItems([]); setActiveResumedDraftId(null); }}
                     className="w-9 h-9 rounded-xl flex items-center justify-center transition-all cursor-pointer text-slate-700 hover:text-slate-900 hover:bg-slate-200/80"
                   >
                     <X className="w-5 h-5" />
@@ -6089,11 +6092,31 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
 
                 </div>
 
+                {projectFormError && (
+                  <div
+                    role="alert"
+                    className="shrink-0 mx-4 sm:mx-8 mb-2 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-extrabold flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>{projectFormError}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setProjectFormError('')}
+                      className="text-rose-500 hover:text-rose-800 p-0.5 cursor-pointer"
+                      aria-label="Dismiss error"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 {/* FIXED MODAL FOOTER */}
                 <div className="shrink-0 border-t p-4 sm:px-8 flex items-center justify-between bg-slate-100/90 border-slate-200">
                   <button 
                     type="button" 
-                    onClick={() => { setShowPostProjectModal(false); setMilestoneItems([]); setActiveResumedDraftId(null); }}
+                    onClick={() => { setShowPostProjectModal(false); setProjectFormError(''); setMilestoneItems([]); setActiveResumedDraftId(null); }}
                     className="px-5 py-2.5 text-xs font-black text-slate-900 hover:text-black rounded-xl hover:bg-slate-200/90 transition-all cursor-pointer border border-slate-300"
                   >
                     Cancel

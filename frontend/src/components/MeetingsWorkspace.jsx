@@ -64,6 +64,7 @@ const MeetingsWorkspace = ({
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [editingMeeting, setEditingMeeting] = useState(null);
   const [savingSchedule, setSavingSchedule] = useState(false);
+  const [scheduleFormError, setScheduleFormError] = useState('');
   const [scheduleForm, setScheduleForm] = useState({
     title: '',
     meeting_type: 'Daily Scrum',
@@ -178,6 +179,7 @@ const MeetingsWorkspace = ({
         invited_participant_ids: allowedParticipants.map((p) => p.id),
       });
     }
+    setScheduleFormError('');
     setShowScheduleModal(true);
   };
 
@@ -196,6 +198,23 @@ const MeetingsWorkspace = ({
   const handleSaveMeeting = async (e) => {
     e.preventDefault();
     if (!isManager || !activeProjectId || !userSession?.token) return;
+    setScheduleFormError('');
+    const failSchedule = (msg) => {
+      setScheduleFormError(msg);
+      onToast?.({ message: msg, type: 'error' });
+    };
+    if (!(scheduleForm.title || '').trim()) {
+      failSchedule('Meeting title is required.');
+      return;
+    }
+    if (!scheduleForm.meeting_date || !scheduleForm.start_time || !scheduleForm.end_time) {
+      failSchedule('Meeting date, start time, and end time are required.');
+      return;
+    }
+    if (scheduleForm.end_time <= scheduleForm.start_time) {
+      failSchedule('End time must be after start time.');
+      return;
+    }
     setSavingSchedule(true);
     try {
       const url = editingMeeting
@@ -212,16 +231,17 @@ const MeetingsWorkspace = ({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        onToast?.({ message: data.error || data.detail || 'Failed to save meeting.', type: 'error' });
+        failSchedule(data.error || data.detail || 'Failed to save meeting.');
       } else {
         onToast?.({ message: data.message || 'Meeting saved successfully.', type: 'success' });
+        setScheduleFormError('');
         setShowScheduleModal(false);
         setEditingMeeting(null);
         fetchMeetings();
         onRefreshParent?.();
       }
     } catch (err) {
-      onToast?.({ message: 'Network error while saving meeting.', type: 'error' });
+      failSchedule('Network error while saving meeting.');
     } finally {
       setSavingSchedule(false);
     }
@@ -725,7 +745,7 @@ const MeetingsWorkspace = ({
               <h3 className="editorial-modal-title">{editingMeeting ? 'Edit Project Meeting' : 'Schedule Project Meeting'}</h3>
               <button
                 type="button"
-                onClick={() => setShowScheduleModal(false)}
+                onClick={() => { setShowScheduleModal(false); setScheduleFormError(''); }}
                 className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -843,10 +863,27 @@ const MeetingsWorkspace = ({
                 </div>
               </div>
 
+              {scheduleFormError && (
+                <div
+                  role="alert"
+                  className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-extrabold flex items-center justify-between gap-2"
+                >
+                  <span>{scheduleFormError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setScheduleFormError('')}
+                    className="text-rose-500 hover:text-rose-800 p-0.5 cursor-pointer"
+                    aria-label="Dismiss error"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowScheduleModal(false)}
+                  onClick={() => { setShowScheduleModal(false); setScheduleFormError(''); }}
                   className="px-4 py-2 font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
                 >
                   Cancel

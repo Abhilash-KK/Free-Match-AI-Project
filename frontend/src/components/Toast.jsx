@@ -17,7 +17,7 @@ const Toast = ({ message, type = 'success', onClose, duration = 4000 }) => {
   const isWarning = type === 'warning';
 
   return (
-    <div className="fixed top-6 right-6 z-50 animate-bounce-in max-w-sm w-full">
+    <div className="fixed top-6 right-6 z-[999] animate-bounce-in max-w-sm w-full">
       <div className={`p-4 rounded-2xl border shadow-2xl flex items-start justify-between space-x-3 backdrop-blur-xl transition-all ${
         isSuccess ? 'bg-slate-900/95 border-emerald-500/50 text-white shadow-emerald-500/10' :
         isError ? 'bg-slate-900/95 border-rose-500/50 text-white shadow-rose-500/10' :
