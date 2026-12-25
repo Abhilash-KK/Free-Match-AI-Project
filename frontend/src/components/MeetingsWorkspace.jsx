@@ -147,6 +147,20 @@ const MeetingsWorkspace = ({
     fetchMeetings();
   }, [fetchMeetings]);
 
+  const getLocalTodayStr = () => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const getLocalTimeStr = (dateObj = new Date()) => {
+    const hh = String(dateObj.getHours()).padStart(2, '0');
+    const mm = String(dateObj.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  };
+
   const openScheduleModal = (existing = null) => {
     if (!isManager) return;
     if (existing) {
@@ -165,13 +179,27 @@ const MeetingsWorkspace = ({
       });
     } else {
       setEditingMeeting(null);
-      const todayIso = new Date().toISOString().slice(0, 10);
+      const now = new Date();
+      let defaultDate = getLocalTodayStr();
+      let defaultStart = getLocalTimeStr(now);
+      const endObj = new Date(now.getTime() + 30 * 60000);
+      let defaultEnd = getLocalTimeStr(endObj);
+      // If adding 30 minutes crosses midnight, default cleanly to tomorrow 10:00 - 10:30
+      if (endObj.getDate() !== now.getDate()) {
+        const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        const y = tomorrow.getFullYear();
+        const m = String(tomorrow.getMonth() + 1).padStart(2, '0');
+        const day = String(tomorrow.getDate()).padStart(2, '0');
+        defaultDate = `${y}-${m}-${day}`;
+        defaultStart = '10:00';
+        defaultEnd = '10:30';
+      }
       setScheduleForm({
         title: '',
         meeting_type: 'Daily Scrum',
-        meeting_date: todayIso,
-        start_time: '10:00',
-        end_time: '10:30',
+        meeting_date: defaultDate,
+        start_time: defaultStart,
+        end_time: defaultEnd,
         timezone: 'Asia/Kolkata',
         description: '',
         agenda: '',
@@ -210,6 +238,18 @@ const MeetingsWorkspace = ({
     if (!scheduleForm.meeting_date || !scheduleForm.start_time || !scheduleForm.end_time) {
       failSchedule('Meeting date, start time, and end time are required.');
       return;
+    }
+    const todayStr = getLocalTodayStr();
+    const nowTimeStr = getLocalTimeStr();
+    if (['Scheduled', 'Ongoing'].includes(scheduleForm.status)) {
+      if (scheduleForm.meeting_date < todayStr) {
+        failSchedule('Cannot schedule a meeting on a past date. Select today or a future date.');
+        return;
+      }
+      if (scheduleForm.meeting_date === todayStr && scheduleForm.start_time < nowTimeStr) {
+        failSchedule('Cannot set start time in the past. Select the current time or later.');
+        return;
+      }
     }
     if (scheduleForm.end_time <= scheduleForm.start_time) {
       failSchedule('End time must be after start time.');
@@ -784,6 +824,7 @@ const MeetingsWorkspace = ({
                   <input
                     type="date"
                     required
+                    min={['Scheduled', 'Ongoing'].includes(scheduleForm.status) ? getLocalTodayStr() : undefined}
                     value={scheduleForm.meeting_date}
                     onChange={(e) => setScheduleForm((p) => ({ ...p, meeting_date: e.target.value }))}
                     className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
@@ -794,6 +835,12 @@ const MeetingsWorkspace = ({
                   <input
                     type="time"
                     required
+                    min={
+                      ['Scheduled', 'Ongoing'].includes(scheduleForm.status) &&
+                      scheduleForm.meeting_date === getLocalTodayStr()
+                        ? getLocalTimeStr()
+                        : undefined
+                    }
                     value={scheduleForm.start_time}
                     onChange={(e) => setScheduleForm((p) => ({ ...p, start_time: e.target.value }))}
                     className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"

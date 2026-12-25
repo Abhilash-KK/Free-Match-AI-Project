@@ -10712,15 +10712,30 @@ def scrum_master_meetings_api(request, project_id):
             {"error": f"Invalid meeting status. Must be one of: {', '.join(VALID_MEETING_STATUSES)}."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    now_local = timezone.localtime()
+    try:
+        from zoneinfo import ZoneInfo
+        now_in_tz = timezone.now().astimezone(ZoneInfo(tz_name))
+    except Exception:
+        now_in_tz = now_local
+    today_in_tz = now_in_tz.date()
+    now_time_hhmm = now_in_tz.time().replace(second=0, microsecond=0)
+
     if not meeting_date:
         return Response({"error": "Valid meeting_date (YYYY-MM-DD) is required."}, status=status.HTTP_400_BAD_REQUEST)
-    if meeting_date < timezone.localdate() and requested_status in ('Scheduled', 'Ongoing'):
-        return Response(
-            {"error": "Cannot schedule a new meeting in the past."},
-            status=status.HTTP_400_BAD_REQUEST,
-        )
+    if requested_status in ('Scheduled', 'Ongoing'):
+        if meeting_date < today_in_tz:
+            return Response(
+                {"error": "Cannot schedule a meeting on a past date. Select today or a future date."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
     if not start_time or not end_time:
         return Response({"error": "Valid start_time and end_time (HH:MM) are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if requested_status in ('Scheduled', 'Ongoing') and meeting_date == today_in_tz and start_time < now_time_hhmm:
+        return Response(
+            {"error": "Cannot schedule a meeting in a past time. Select the current time or later."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     if end_time <= start_time:
         return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -10847,6 +10862,24 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
         return Response({"error": f"Invalid meeting status."}, status=status.HTTP_400_BAD_REQUEST)
     if not new_date or not new_start or not new_end:
         return Response({"error": "Valid meeting_date, start_time, and end_time are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status in ('Scheduled', 'Ongoing') and ('meeting_date' in data or 'start_time' in data or 'end_time' in data):
+        try:
+            from zoneinfo import ZoneInfo
+            now_in_tz = timezone.now().astimezone(ZoneInfo(new_tz))
+        except Exception:
+            now_in_tz = timezone.localtime()
+        today_in_tz = now_in_tz.date()
+        now_time_hhmm = now_in_tz.time().replace(second=0, microsecond=0)
+        if new_date < today_in_tz:
+            return Response(
+                {"error": "Cannot move a meeting to a past date. Select today or a future date."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if new_date == today_in_tz and new_start < now_time_hhmm:
+            return Response(
+                {"error": "Cannot set meeting start time in the past. Select the current time or later."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
     if new_end <= new_start:
         return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
 

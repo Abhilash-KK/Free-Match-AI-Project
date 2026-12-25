@@ -1594,6 +1594,27 @@ class ScrumMasterStage5Tests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
+        # Reject past start_time when meeting_date is today
+        now_local = timezone.localtime()
+        if now_local.hour > 0 or now_local.minute >= 5:
+            past_time_str = (now_local - timedelta(minutes=5)).strftime('%H:%M')
+            end_time_str = (now_local + timedelta(minutes=25)).strftime('%H:%M')
+            if end_time_str > past_time_str:
+                self.assertEqual(
+                    self.client.post(
+                        f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+                        {
+                            'title': 'Past Time Today',
+                            'meeting_type': 'Daily Scrum',
+                            'meeting_date': today.isoformat(),
+                            'start_time': past_time_str,
+                            'end_time': end_time_str,
+                        },
+                        format='json',
+                    ).status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+
         # Reject end_time <= start_time
         self.assertEqual(
             self.client.post(
@@ -1703,7 +1724,15 @@ class ScrumMasterStage5Tests(APITestCase):
         )
         self.assertEqual(conflict_res.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # Edit meeting & cancel meeting notify participants
+        # Edit meeting to past date rejected -> 400; edit agenda -> 200
+        self.assertEqual(
+            self.client.patch(
+                f"/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt['id']}/",
+                {'meeting_date': past_day},
+                format='json',
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
         upd_res = self.client.patch(
             f"/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt['id']}/",
             {'agenda': 'Updated planning agenda'},
@@ -1725,7 +1754,7 @@ class ScrumMasterStage5Tests(APITestCase):
         )
 
     def test_participant_access_attendance_minutes_and_action_items(self):
-        today_str = timezone.localdate().isoformat()
+        future_str = (timezone.localdate() + timedelta(days=1)).isoformat()
         sm_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
 
@@ -1735,7 +1764,7 @@ class ScrumMasterStage5Tests(APITestCase):
                 'title': 'Daily Scrum Check-in',
                 'meeting_type': 'Daily Scrum',
                 'agenda': 'Track sprint progress and blockers',
-                'meeting_date': today_str,
+                'meeting_date': future_str,
                 'start_time': '09:00',
                 'end_time': '09:30',
                 'invited_participant_ids': [self.client_a.id, self.fl_a.id],
@@ -1854,7 +1883,7 @@ class ScrumMasterStage5Tests(APITestCase):
 
     def test_jitsi_join_config_normalization_and_jwt_domain_guard(self):
         from unittest.mock import patch
-        today_str = timezone.localdate().isoformat()
+        future_str = (timezone.localdate() + timedelta(days=1)).isoformat()
         sm_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
         fl_tok = self._login('fl_s5_a', 'FreelancerPass123!', 'freelancer')
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
@@ -1864,7 +1893,7 @@ class ScrumMasterStage5Tests(APITestCase):
             {
                 'title': 'Jitsi Config Guard Test',
                 'meeting_type': 'Daily Scrum',
-                'meeting_date': today_str,
+                'meeting_date': future_str,
                 'start_time': '11:00',
                 'end_time': '11:30',
                 'invited_participant_ids': [self.client_a.id, self.fl_a.id],
