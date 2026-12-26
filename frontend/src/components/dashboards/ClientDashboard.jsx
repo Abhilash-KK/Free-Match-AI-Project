@@ -63,7 +63,9 @@ import {
   Calendar,
   Info,
   XCircle,
-  Video
+  Video,
+  RefreshCw,
+  User
 } from 'lucide-react';
 
 // Module-level static demo defaults (only used when logged in as demo_client)
@@ -1041,6 +1043,97 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
       window.removeEventListener('freematch_kanban_event', loadTasks);
     };
   }, [loadTasks]);
+
+  // Phase 2: Read-only Scrum Master Sprint & Task Progress for Client's own projects
+  const [scrumProgress, setScrumProgress] = useState({
+    projects: [],
+    sprints: [],
+    tasks: [],
+    overview: { total: 0, done: 0, pending: 0, blocked: 0, todo: 0, in_progress: 0, under_review: 0, overdue: 0, completion_percentage: 0 },
+  });
+  const [scrumProgressLoading, setScrumProgressLoading] = useState(false);
+  const [scrumProgressError, setScrumProgressError] = useState('');
+  const [scrumProjectFilter, setScrumProjectFilter] = useState('all');
+  const [scrumSprintFilter, setScrumSprintFilter] = useState('all');
+  const [scrumStatusFilter, setScrumStatusFilter] = useState('all');
+  const [selectedClientScrumTask, setSelectedClientScrumTask] = useState(null);
+  const [clientScrumTaskLoading, setClientScrumTaskLoading] = useState(false);
+
+  const loadClientScrumProgress = React.useCallback(async () => {
+    if (!userSession?.token) {
+      setScrumProgress({
+        projects: [],
+        sprints: [],
+        tasks: [],
+        overview: { total: 0, done: 0, pending: 0, blocked: 0, todo: 0, in_progress: 0, under_review: 0, overdue: 0, completion_percentage: 0 },
+      });
+      return;
+    }
+    setScrumProgressLoading(true);
+    setScrumProgressError('');
+    try {
+      const params = new URLSearchParams();
+      if (scrumProjectFilter && scrumProjectFilter !== 'all') params.set('project_id', scrumProjectFilter);
+      if (scrumSprintFilter && scrumSprintFilter !== 'all') params.set('sprint_id', scrumSprintFilter);
+      if (scrumStatusFilter && scrumStatusFilter !== 'all') params.set('status', scrumStatusFilter);
+      const qStr = params.toString();
+      const res = await fetch(`${BACKEND_URL}/api/client/scrum-progress/${qStr ? `?${qStr}` : ''}`, {
+        headers: { Authorization: `Bearer ${userSession.token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setScrumProgressError(data.error || data.detail || 'Unable to load Scrum Master sprint progress.');
+      } else {
+        setScrumProgress({
+          projects: Array.isArray(data.projects) ? data.projects : [],
+          sprints: Array.isArray(data.sprints) ? data.sprints : [],
+          tasks: Array.isArray(data.tasks) ? data.tasks : [],
+          overview: data.overview || { total: 0, done: 0, pending: 0, blocked: 0, todo: 0, in_progress: 0, under_review: 0, overdue: 0, completion_percentage: 0 },
+        });
+      }
+    } catch (err) {
+      setScrumProgressError('Network error while loading Scrum Master sprint progress.');
+    } finally {
+      setScrumProgressLoading(false);
+    }
+  }, [userSession?.token, scrumProjectFilter, scrumSprintFilter, scrumStatusFilter]);
+
+  const openClientScrumTask = async (task) => {
+    setSelectedClientScrumTask(task);
+    if (!userSession?.token || !task?.id) return;
+    setClientScrumTaskLoading(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/client/scrum-tasks/${task.id}/`, {
+        headers: { Authorization: `Bearer ${userSession.token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.task) {
+        setSelectedClientScrumTask(data.task);
+      }
+    } catch (e) {} finally {
+      setClientScrumTaskLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'kanban') {
+      loadClientScrumProgress();
+    }
+  }, [activeTab, loadClientScrumProgress]);
+
+  useEffect(() => {
+    const refreshIfKanban = () => {
+      if (activeTab === 'kanban') loadClientScrumProgress();
+    };
+    window.addEventListener('focus', refreshIfKanban);
+    window.addEventListener('freematch_shared_event', refreshIfKanban);
+    window.addEventListener('freematch_kanban_event', refreshIfKanban);
+    return () => {
+      window.removeEventListener('focus', refreshIfKanban);
+      window.removeEventListener('freematch_shared_event', refreshIfKanban);
+      window.removeEventListener('freematch_kanban_event', refreshIfKanban);
+    };
+  }, [activeTab, loadClientScrumProgress]);
 
   const milestoneMetrics = React.useMemo(() => {
     let relevantTasks = tasks || [];
@@ -4711,10 +4804,302 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
           </div>
         )}
 
-        {/* TAB 7: PROJECT PROGRESS (4 KANBAN COLUMNS: To-Do, In Progress, Under Review, Done) */}
+        {/* TAB 7: PROJECT PROGRESS (4 KANBAN COLUMNS + SCRUM MASTER SPRINT & TASK PROGRESS) */}
         {activeTab === 'kanban' && (
-          <div className="p-8">
+          <div className="p-4 sm:p-8 space-y-8">
             <KanbanBoard role="client" currentUserName={userSession?.name || userSession?.username || 'Client'} initialProjectFilter={selectedKanbanProject} isDark={isDark} />
+
+            {/* SCRUM MASTER SPRINT & TASK PROGRESS (READ-ONLY CLIENT VIEW) */}
+            <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-7 shadow-xs space-y-6">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                <div>
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                    <Layers className="w-5 h-5 text-[#2563eb]" />
+                    <span>Scrum Master Sprint &amp; Task Progress</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 font-medium mt-1">
+                    Read-only view of sprints, Scrum Master-assigned tasks, and freelancer progress updates across your projects. Separate from milestone escrow releases.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Filter Scrum progress by project"
+                    value={scrumProjectFilter}
+                    onChange={(e) => {
+                      setScrumProjectFilter(e.target.value);
+                      setScrumSprintFilter('all');
+                    }}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700"
+                  >
+                    <option value="all">All Projects</option>
+                    {scrumProgress.projects.map((p) => (
+                      <option key={p.id} value={String(p.id)}>{p.title}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filter Scrum progress by sprint"
+                    value={scrumSprintFilter}
+                    onChange={(e) => setScrumSprintFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700"
+                  >
+                    <option value="all">All Sprints</option>
+                    {scrumProgress.sprints.map((sp) => (
+                      <option key={sp.id} value={String(sp.id)}>{sp.name} ({sp.status})</option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label="Filter Scrum tasks by status"
+                    value={scrumStatusFilter}
+                    onChange={(e) => setScrumStatusFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700"
+                  >
+                    <option value="all">All Statuses</option>
+                    {['To Do', 'In Progress', 'Under Review', 'Blocked', 'Done'].map((st) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={loadClientScrumProgress}
+                    disabled={scrumProgressLoading}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-extrabold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${scrumProgressLoading ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {scrumProgressError ? (
+                <div role="alert" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 flex items-center justify-between gap-3">
+                  <span>{scrumProgressError}</span>
+                  <button
+                    type="button"
+                    onClick={loadClientScrumProgress}
+                    className="px-3 py-1.5 rounded-xl bg-rose-600 text-white font-extrabold cursor-pointer shrink-0"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : scrumProgressLoading && scrumProgress.sprints.length === 0 && scrumProgress.tasks.length === 0 ? (
+                <p className="text-xs text-slate-500 py-8 text-center font-semibold">
+                  Loading Scrum Master sprint &amp; task progress...
+                </p>
+              ) : scrumProgress.sprints.length === 0 && scrumProgress.tasks.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-1.5">
+                  <p className="text-sm font-extrabold text-slate-800">No Scrum Master Sprints or Tasks Yet</p>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    Once an assigned Scrum Master creates sprints and assigns execution tasks on your project, sprint completion metrics and freelancer updates will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {/* Overall Scrum Task Summary */}
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Total Tasks</p>
+                      <p className="text-xl font-black text-slate-900 mt-0.5">{scrumProgress.overview.total}</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">Completed</p>
+                      <p className="text-xl font-black text-emerald-700 mt-0.5">{scrumProgress.overview.done}</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">Pending</p>
+                      <p className="text-xl font-black text-blue-700 mt-0.5">{scrumProgress.overview.pending}</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-rose-700">Blocked</p>
+                      <p className="text-xl font-black text-rose-700 mt-0.5">{scrumProgress.overview.blocked}</p>
+                    </div>
+                    <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 col-span-2 sm:col-span-1">
+                      <p className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">Completion</p>
+                      <p className="text-xl font-black text-indigo-700 mt-0.5">{scrumProgress.overview.completion_percentage}%</p>
+                    </div>
+                  </div>
+
+                  {/* Sprint Overview Cards */}
+                  {scrumProgress.sprints.length > 0 && (
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">Sprint Overview ({scrumProgress.sprints.length})</h4>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        {scrumProgress.sprints.map((sp) => (
+                          <div key={sp.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <p className="text-[11px] font-bold text-[#2563eb]">{sp.project_title}</p>
+                                <h5 className="text-sm font-black text-slate-900">{sp.name}</h5>
+                              </div>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                                  sp.status === 'Active'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : sp.status === 'Completed'
+                                    ? 'bg-blue-100 text-blue-700'
+                                    : sp.status === 'Cancelled'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {sp.status}
+                              </span>
+                            </div>
+
+                            {sp.objective && (
+                              <p className="text-xs text-slate-600 leading-relaxed">{sp.objective}</p>
+                            )}
+
+                            <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-500">
+                              <span className="inline-flex items-center gap-1">
+                                <Calendar className="w-3.5 h-3.5" />
+                                <span>{sp.start_date} &rarr; {sp.end_date}</span>
+                              </span>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between text-xs font-extrabold">
+                                <span className="text-slate-600">Sprint Completion ({sp.completed_tasks}/{sp.total_tasks} Done)</span>
+                                <span className="text-[#2563eb]">{sp.completion_percentage}%</span>
+                              </div>
+                              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-[#2563eb] rounded-full transition-all duration-300"
+                                  style={{ width: `${sp.completion_percentage}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-4 gap-2 pt-1 text-center text-[11px]">
+                              <div className="p-2 rounded-xl bg-white border border-slate-200">
+                                <span className="block text-[10px] font-bold text-slate-500">Total</span>
+                                <span className="font-black text-slate-900">{sp.total_tasks}</span>
+                              </div>
+                              <div className="p-2 rounded-xl bg-white border border-emerald-200">
+                                <span className="block text-[10px] font-bold text-emerald-700">Completed</span>
+                                <span className="font-black text-emerald-700">{sp.completed_tasks}</span>
+                              </div>
+                              <div className="p-2 rounded-xl bg-white border border-blue-200">
+                                <span className="block text-[10px] font-bold text-blue-700">Pending</span>
+                                <span className="font-black text-blue-700">{sp.pending_tasks}</span>
+                              </div>
+                              <div className="p-2 rounded-xl bg-white border border-rose-200">
+                                <span className="block text-[10px] font-bold text-rose-700">Blocked</span>
+                                <span className="font-black text-rose-700">{sp.blocked_tasks}</span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Read-Only Scrum Task List */}
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">
+                      Scrum Tasks ({scrumProgress.tasks.length})
+                    </h4>
+                    {scrumProgress.tasks.length === 0 ? (
+                      <div className="p-6 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center text-xs text-slate-500 font-semibold">
+                        No Scrum tasks match the current filters.
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {scrumProgress.tasks.map((t) => (
+                          <div
+                            key={t.id}
+                            className={`p-4 rounded-2xl border space-y-2.5 bg-slate-50/50 ${
+                              t.status === 'Blocked' || t.is_overdue ? 'border-rose-300' : 'border-slate-200'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-50 text-indigo-700">
+                                  {t.sprint_name}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                    t.priority === 'Critical'
+                                      ? 'bg-rose-600 text-white'
+                                      : t.priority === 'High'
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : t.priority === 'Medium'
+                                      ? 'bg-blue-50 text-blue-700'
+                                      : 'bg-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  {t.priority}
+                                </span>
+                                {t.is_overdue && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700">
+                                    Overdue
+                                  </span>
+                                )}
+                              </div>
+
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                                  t.status === 'Done'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : t.status === 'Blocked'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : t.status === 'Under Review'
+                                    ? 'bg-indigo-100 text-indigo-700'
+                                    : t.status === 'In Progress'
+                                    ? 'bg-blue-100 text-blue-700'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {t.status}
+                              </span>
+                            </div>
+
+                            <div>
+                              <h5 className="text-sm font-extrabold text-slate-900">{t.title}</h5>
+                              <p className="text-[11px] font-bold text-[#2563eb]">{t.project_title}</p>
+                            </div>
+
+                            {t.description && (
+                              <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">{t.description}</p>
+                            )}
+
+                            {t.status === 'Blocked' && t.blocker_description && (
+                              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-semibold flex items-start gap-1.5">
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                <span>Blocker: {t.blocker_description}</span>
+                              </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 font-semibold pt-1 border-t border-slate-200/70">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <span className="inline-flex items-center gap-1">
+                                  <User className="w-3.5 h-3.5" />
+                                  <span>{t.assigned_freelancer_name || 'Unassigned'}</span>
+                                </span>
+                                <span>{t.due_date ? `Due: ${t.due_date}` : 'No due date'}</span>
+                                {t.updated_at_display && <span>Updated: {t.updated_at_display}</span>}
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => openClientScrumTask(t)}
+                                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Details ({(t.updates || []).length})</span>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -7204,6 +7589,133 @@ const ClientDashboard = ({ userSession, onSignOut }) => {
               <button
                 onClick={() => setViewingTransaction(null)}
                 className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-extrabold rounded-2xl text-xs transition-all cursor-pointer text-center shadow-md hover:shadow-lg"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* READ-ONLY MODAL: CLIENT SCRUM TASK DETAILS & UPDATE HISTORY */}
+      {selectedClientScrumTask && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="p-6 sm:p-7 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto bg-white border border-slate-200 text-slate-900 shadow-2xl space-y-5 text-xs">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 text-indigo-700">
+                    {selectedClientScrumTask.sprint_name}
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
+                      selectedClientScrumTask.status === 'Done'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : selectedClientScrumTask.status === 'Blocked'
+                        ? 'bg-rose-100 text-rose-700'
+                        : 'bg-blue-50 text-blue-700'
+                    }`}
+                  >
+                    {selectedClientScrumTask.status}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-700">
+                    {selectedClientScrumTask.priority} Priority
+                  </span>
+                </div>
+                <h3 className="editorial-modal-title text-slate-900">{selectedClientScrumTask.title}</h3>
+                <p className="text-slate-500 font-semibold mt-0.5">{selectedClientScrumTask.project_title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedClientScrumTask(null)}
+                className="p-1.5 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close task details"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">Assigned Freelancer</span>
+                <span className="font-extrabold text-slate-900">{selectedClientScrumTask.assigned_freelancer_name || 'Unassigned'}</span>
+              </div>
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">Due Date</span>
+                <span className="font-extrabold text-slate-900">
+                  {selectedClientScrumTask.due_date || 'No due date'}
+                  {selectedClientScrumTask.is_overdue ? ' (Overdue)' : ''}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 block">Last Updated</span>
+                <span className="font-extrabold text-slate-900">{selectedClientScrumTask.updated_at_display || '—'}</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Full Task Description</p>
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 leading-relaxed whitespace-pre-wrap">
+                {selectedClientScrumTask.description || 'No description provided for this task.'}
+              </div>
+            </div>
+
+            {selectedClientScrumTask.blocker_description && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 space-y-1">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Blocker Description</span>
+                </p>
+                <p className="font-semibold whitespace-pre-wrap">{selectedClientScrumTask.blocker_description}</p>
+              </div>
+            )}
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  Task Update History &amp; Freelancer Comments ({(selectedClientScrumTask.updates || []).length})
+                </p>
+                {clientScrumTaskLoading && (
+                  <span className="text-[11px] font-semibold text-slate-400">Refreshing...</span>
+                )}
+              </div>
+
+              {(selectedClientScrumTask.updates || []).length === 0 ? (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center text-slate-500 font-semibold">
+                  No task updates or freelancer comments recorded yet.
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                  {selectedClientScrumTask.updates.map((upd) => (
+                    <div key={upd.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-extrabold text-slate-900">{upd.author_name || upd.author}</span>
+                          {upd.author_role && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-blue-50 text-blue-700">
+                              {upd.author_role.replace('_', ' ')}
+                            </span>
+                          )}
+                          {upd.status_at_update && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-200 text-slate-700">
+                              Status: {upd.status_at_update}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-400">{upd.created_at_display}</span>
+                      </div>
+                      <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">{upd.comment}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSelectedClientScrumTask(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold cursor-pointer"
               >
                 Close
               </button>

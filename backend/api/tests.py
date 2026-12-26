@@ -1457,6 +1457,194 @@ class ScrumMasterStage4Tests(APITestCase):
         self.milestone_1.refresh_from_db()
         self.assertEqual(self.milestone_1.status, 'In Progress')
 
+    def test_client_read_only_scrum_progress_isolation_and_permissions(self):
+        today = timezone.localdate()
+        sm_tok = self._login('sm_stage4_one', 'ScrumPass123!', 'scrum_master')
+        fl_tok = self._login('fl_stage4_hired', 'FreelancerPass123!', 'freelancer')
+        cl_tok = self._login('client_stage4', 'ClientPass123!', 'client')
+
+        # Second isolated client + project + sprint + task
+        other_client = User.objects.create_user(
+            username='client_stage4_isolated',
+            email='client4isolated@freematch.ai',
+            password='ClientPass123!',
+            first_name='Other',
+            last_name='Client',
+        )
+        UserProfile.objects.create(user=other_client, role='client', verified=True)
+        other_cl_tok = self._login('client_stage4_isolated', 'ClientPass123!', 'client')
+
+        other_proj = Project.objects.create(
+            client=other_client,
+            category=self.category,
+            title='Confidential Other Client Project',
+            description='Must remain invisible to client_stage4',
+            budget='₹20,000',
+            duration='1 Month',
+            approval_status='Approved',
+            status='In Progress',
+        )
+        other_sprint = Sprint.objects.create(
+            project=other_proj,
+            created_by=self.sm2,
+            name='Other Client Sprint',
+            start_date=today,
+            end_date=today + timedelta(days=7),
+            status='Active',
+        )
+        other_task = ScrumTask.objects.create(
+            project=other_proj,
+            sprint=other_sprint,
+            assigned_freelancer=self.fl_other,
+            created_by=self.sm2,
+            title='Secret Other Client Task',
+            status='In Progress',
+        )
+
+        # Scrum Master creates sprint and 2 tasks on proj_a (1 Done, 1 Blocked)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
+        sp_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/sprints/',
+            {
+                'name': 'Client Visibility Sprint 1',
+                'objective': 'Build core backend APIs',
+                'start_date': today.isoformat(),
+                'end_date': (today + timedelta(days=10)).isoformat(),
+                'status': 'Active',
+            },
+            format='json',
+        )
+        self.assertEqual(sp_res.status_code, status.HTTP_201_CREATED)
+        sp_id = sp_res.data['sprint']['id']
+
+        t1_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/tasks/',
+            {
+                'sprint_id': sp_id,
+                'title': 'Auth Endpoints Setup',
+                'description': 'Implement token auth endpoints',
+                'assigned_freelancer_id': self.fl_hired.id,
+                'priority': 'High',
+                'status': 'Done',
+                'due_date': (today + timedelta(days=3)).isoformat(),
+            },
+            format='json',
+        )
+        self.assertEqual(t1_res.status_code, status.HTTP_201_CREATED)
+
+        t2_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/tasks/',
+            {
+                'sprint_id': sp_id,
+                'title': 'Webhook Sync',
+                'description': 'Integrate webhook listener',
+                'assigned_freelancer_id': self.fl_hired.id,
+                'priority': 'Critical',
+                'status': 'To Do',
+                'due_date': (today + timedelta(days=5)).isoformat(),
+            },
+            format='json',
+        )
+        self.assertEqual(t2_res.status_code, status.HTTP_201_CREATED)
+        t2_id = t2_res.data['task']['id']
+
+        # Freelancer updates task status, sets blocker, and posts comment
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {fl_tok}')
+        fl_upd = self.client.patch(
+            f'/api/freelancer/scrum-tasks/{t2_id}/',
+            {
+                'status': 'Blocked',
+                'blocker_description': 'Waiting on sandbox webhook secret',
+                'comment': 'API handler ready, paused pending secret config',
+            },
+            format='json',
+        )
+        self.assertEqual(fl_upd.status_code, status.HTTP_200_OK)
+
+        # Unauthenticated, Freelancer, and Scrum Master cannot access Client APIs
+        self.client.credentials()
+        self.assertIn(
+            self.client.get('/api/client/scrum-progress/').status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+        for non_cl_tok in (fl_tok, sm_tok):
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {non_cl_tok}')
+            self.assertEqual(self.client.get('/api/client/scrum-progress/').status_code, status.HTTP_403_FORBIDDEN)
+            self.assertEqual(self.client.get(f'/api/client/scrum-tasks/{t2_id}/').status_code, status.HTTP_403_FORBIDDEN)
+
+        # Authenticated Client sees only own sprints, tasks, progress (1/2 = 50%), blocker & comments
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {cl_tok}')
+        prog_res = self.client.get('/api/client/scrum-progress/')
+        self.assertEqual(prog_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(prog_res.data['overview']['total'], 2)
+        self.assertEqual(prog_res.data['overview']['done'], 1)
+        self.assertEqual(prog_res.data['overview']['pending'], 1)
+        self.assertEqual(prog_res.data['overview']['blocked'], 1)
+        self.assertEqual(prog_res.data['overview']['completion_percentage'], 50)
+
+        sprint_names = [s['name'] for s in prog_res.data['sprints']]
+        self.assertIn('Client Visibility Sprint 1', sprint_names)
+        self.assertNotIn('Other Client Sprint', sprint_names)
+
+        task_titles = [t['title'] for t in prog_res.data['tasks']]
+        self.assertEqual(set(task_titles), {'Auth Endpoints Setup', 'Webhook Sync'})
+        self.assertNotIn('Secret Other Client Task', task_titles)
+
+        # Raw freelancer email omitted from client payload
+        for t in prog_res.data['tasks']:
+            if t.get('assigned_freelancer'):
+                self.assertNotIn('email', t['assigned_freelancer'])
+
+        # Client views task details + freelancer comment + blocker description
+        detail_res = self.client.get(f'/api/client/scrum-tasks/{t2_id}/')
+        self.assertEqual(detail_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(detail_res.data['task']['status'], 'Blocked')
+        self.assertEqual(detail_res.data['task']['blocker_description'], 'Waiting on sandbox webhook secret')
+        self.assertEqual(len(detail_res.data['task']['updates']), 1)
+        self.assertEqual(detail_res.data['task']['updates'][0]['comment'], 'API handler ready, paused pending secret config')
+
+        # Cross-client isolation enforced on project filter & task detail
+        self.assertEqual(
+            self.client.get(f'/api/client/scrum-progress/?project_id={other_proj.id}').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.get(f'/api/client/scrum-tasks/{other_task.id}/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {other_cl_tok}')
+        self.assertEqual(
+            self.client.get(f'/api/client/scrum-tasks/{t2_id}/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Client cannot mutate sprints, tasks, or comments via Client, SM, or Freelancer endpoints
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {cl_tok}')
+        self.assertEqual(
+            self.client.post('/api/client/scrum-progress/', {'title': 'Hack'}, format='json').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.client.patch(f'/api/client/scrum-tasks/{t2_id}/', {'status': 'Done'}, format='json').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.client.delete(f'/api/client/scrum-tasks/{t2_id}/').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            self.client.post(f'/api/scrum-master/projects/{self.proj_a.id}/sprints/', {'name': 'X'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.patch(f'/api/freelancer/scrum-tasks/{t2_id}/', {'status': 'Done'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Phase 1 contract milestone remains untouched (no auto-payment or auto-approval from Done ScrumTask)
+        self.milestone_1.refresh_from_db()
+        self.assertEqual(self.milestone_1.status, 'Pending')
+
 
 class ScrumMasterStage5Tests(APITestCase):
     def setUp(self):

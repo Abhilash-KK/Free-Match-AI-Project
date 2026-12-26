@@ -10236,6 +10236,148 @@ def freelancer_scrum_task_comment_api(request, task_id):
     return Response({"task": _serialize_scrum_task(task)}, status=status.HTTP_201_CREATED)
 
 
+def _serialize_scrum_task_for_client(task):
+    """Read-only task serializer for authenticated project owner, omitting raw assignee email."""
+    data = _serialize_scrum_task(task)
+    if isinstance(data.get("assigned_freelancer"), dict):
+        data["assigned_freelancer"] = {
+            "id": data["assigned_freelancer"].get("id"),
+            "user_id": data["assigned_freelancer"].get("user_id"),
+            "name": data["assigned_freelancer"].get("name"),
+            "title": data["assigned_freelancer"].get("title"),
+        }
+    return data
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsClientRole])
+def client_scrum_progress_api(request):
+    """
+    Client-only read-only endpoint: Return Scrum Master-managed Sprints and ScrumTasks
+    strictly for projects owned by the authenticated client (`request.user`).
+    """
+    client_user = request.user
+    project_filter = (request.GET.get('project_id') or '').strip()
+    sprint_filter = (request.GET.get('sprint_id') or '').strip()
+    status_filter = (request.GET.get('status') or 'all').strip().lower()
+    search_q = (request.GET.get('search') or '').strip().lower()
+
+    owned_projects = list(Project.objects.filter(client=client_user).order_by('-created_at'))
+    owned_proj_ids = {p.id for p in owned_projects}
+
+    if project_filter and project_filter.lower() != 'all':
+        target_proj = _resolve_project_param(project_filter)
+        if not target_proj:
+            return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+        if target_proj.id not in owned_proj_ids:
+            return Response(
+                {"error": "You can only view sprint progress for your own projects."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        scoped_proj_ids = [target_proj.id]
+    else:
+        scoped_proj_ids = list(owned_proj_ids)
+
+    sprints_qs = (
+        Sprint.objects.filter(project_id__in=scoped_proj_ids)
+        .select_related('project', 'created_by')
+        .prefetch_related('tasks', 'tasks__assigned_freelancer')
+        .order_by('-start_date', '-created_at')
+    )
+    all_sprints = list(sprints_qs)
+    owned_sprint_ids = {s.id for s in all_sprints}
+
+    if sprint_filter and sprint_filter.lower() != 'all':
+        if not sprint_filter.isdigit():
+            return Response({"error": "Invalid sprint_id parameter."}, status=status.HTTP_400_BAD_REQUEST)
+        sp_id = int(sprint_filter)
+        if sp_id not in owned_sprint_ids:
+            sp_obj = Sprint.objects.filter(id=sp_id).first()
+            if not sp_obj:
+                return Response({"error": "Sprint not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"error": "You can only view sprints belonging to your own projects."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        selected_sprint_ids = [sp_id]
+    else:
+        selected_sprint_ids = list(owned_sprint_ids)
+
+    sprints_out = []
+    for sp in all_sprints:
+        sp_tasks = list(sp.tasks.all())
+        sp_data = _serialize_sprint(sp, tasks=sp_tasks)
+        tc = sp_data.get('task_counts') or {}
+        total_cnt = tc.get('total', 0)
+        done_cnt = tc.get('done', 0)
+        sp_data['pending_tasks'] = max(0, total_cnt - done_cnt)
+        sp_data['completed_tasks'] = done_cnt
+        sp_data['blocked_tasks'] = tc.get('blocked', 0)
+        sp_data['total_tasks'] = total_cnt
+        sprints_out.append(sp_data)
+
+    tasks_qs = (
+        ScrumTask.objects.filter(project_id__in=scoped_proj_ids, sprint_id__in=selected_sprint_ids)
+        .select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+        .prefetch_related('updates', 'updates__author', 'updates__author__profile')
+        .order_by('-updated_at', '-created_at')
+    )
+
+    filtered_tasks = []
+    for t in tasks_qs:
+        if status_filter != 'all' and t.status.lower() != status_filter:
+            continue
+        if search_q and search_q not in (t.title or '').lower() and search_q not in (t.description or '').lower():
+            continue
+        filtered_tasks.append(t)
+
+    overview = _compute_scrum_task_overview(filtered_tasks)
+    ov_total = overview['total']
+    ov_done = overview['done']
+    overview['pending'] = max(0, ov_total - ov_done)
+    overview['completion_percentage'] = int(round((ov_done / ov_total) * 100)) if ov_total > 0 else 0
+
+    return Response(
+        {
+            "projects": [
+                {"id": p.id, "title": p.title, "status": p.status}
+                for p in owned_projects
+            ],
+            "sprints": sprints_out,
+            "tasks": [_serialize_scrum_task_for_client(t) for t in filtered_tasks],
+            "overview": overview,
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['GET'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsClientRole])
+def client_scrum_task_detail_api(request, task_id):
+    """
+    Client-only read-only endpoint: Return full ScrumTask details, blocker, and update history
+    strictly if the task belongs to a project owned by `request.user`.
+    """
+    task = (
+        ScrumTask.objects.filter(id=task_id)
+        .select_related('project', 'sprint', 'assigned_freelancer', 'assigned_freelancer__freelancer_profile', 'created_by')
+        .prefetch_related('updates', 'updates__author', 'updates__author__profile')
+        .first()
+    )
+    if not task:
+        return Response({"error": "Task not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if task.project.client_id != request.user.id:
+        return Response(
+            {"error": "You can only access Scrum tasks belonging to your own projects."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    return Response({"task": _serialize_scrum_task_for_client(task)}, status=status.HTTP_200_OK)
+
+
 # ==============================================================================
 # PHASE 2 - STAGE 5: MEETING MANAGEMENT & JITSI INTEGRATION APIS
 # ==============================================================================

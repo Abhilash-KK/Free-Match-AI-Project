@@ -108,6 +108,8 @@ urlpatterns = [
     path('freelancer/scrum-tasks/', views.freelancer_scrum_tasks_api, name='freelancer_scrum_tasks_api'),
     path('freelancer/scrum-tasks/<int:task_id>/', views.freelancer_scrum_task_detail_api, name='freelancer_scrum_task_detail_api'),
     path('freelancer/scrum-tasks/<int:task_id>/updates/', views.freelancer_scrum_task_comment_api, name='freelancer_scrum_task_comment_api'),
+    path('client/scrum-progress/', views.client_scrum_progress_api, name='client_scrum_progress_api'),
+    path('client/scrum-tasks/<int:task_id>/', views.client_scrum_task_detail_api, name='client_scrum_task_detail_api'),
 
     # PHASE 2 - STAGE 5: MEETING MANAGEMENT & EMBEDDED JITSI MEET ROUTES
     path('scrum-master/projects/<str:project_id>/meetings/', views.scrum_master_meetings_api, name='scrum_master_meetings_api'),
