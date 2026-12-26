@@ -15,6 +15,8 @@ import {
   Search,
   X,
   Eye,
+  StopCircle,
+  AlertTriangle,
 } from 'lucide-react';
 
 const BACKEND_URL = (
@@ -59,6 +61,8 @@ const MeetingsWorkspace = ({
   const [activeJitsiSession, setActiveJitsiSession] = useState(null); // { meeting, jitsi }
   const [joiningMeetingId, setJoiningMeetingId] = useState(null);
   const [leavingMeeting, setLeavingMeeting] = useState(false);
+  const [confirmEndMeeting, setConfirmEndMeeting] = useState(null);
+  const [endingMeeting, setEndingMeeting] = useState(false);
 
   // Schedule / Edit meeting modal (SM only)
   const [showScheduleModal, setShowScheduleModal] = useState(false);
@@ -70,7 +74,6 @@ const MeetingsWorkspace = ({
     meeting_type: 'Daily Scrum',
     meeting_date: '',
     start_time: '10:00',
-    end_time: '10:30',
     timezone: 'Asia/Kolkata',
     description: '',
     agenda: '',
@@ -147,6 +150,35 @@ const MeetingsWorkspace = ({
     fetchMeetings();
   }, [fetchMeetings]);
 
+  // Poll active embedded meeting status so participants are notified cleanly when Scrum Master ends it
+  const activeJitsiId = activeJitsiSession?.meeting?.id;
+  const activeJitsiStatus = activeJitsiSession?.meeting?.status;
+  useEffect(() => {
+    if (!activeJitsiId || !userSession?.token || activeJitsiStatus === 'Completed' || activeJitsiStatus === 'Cancelled') {
+      return undefined;
+    }
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/meetings/${activeJitsiId}/`, {
+          headers: { Authorization: `Bearer ${userSession.token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (data?.meeting && data.meeting.status !== activeJitsiStatus) {
+          setActiveJitsiSession((prev) => (prev && prev.meeting?.id === activeJitsiId ? { ...prev, meeting: data.meeting } : prev));
+          fetchMeetings();
+          if (data.meeting.status === 'Completed') {
+            onToast?.({
+              message: `The Scrum Master has ended '${data.meeting.title}'. Click Leave Meeting to exit.`,
+              type: 'info',
+            });
+          }
+        }
+      } catch (e) {}
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [activeJitsiId, activeJitsiStatus, userSession?.token, fetchMeetings, onToast]);
+
   const getLocalTodayStr = () => {
     const d = new Date();
     const y = d.getFullYear();
@@ -161,6 +193,17 @@ const MeetingsWorkspace = ({
     return `${hh}:${mm}`;
   };
 
+  const formatMeetingTimeDisplay = (m) => {
+    if (!m) return '';
+    if (m.status === 'Completed' && m.actual_end_time_hhmm) {
+      return `Actual: ${m.actual_start_time_hhmm || m.start_time} – ${m.actual_end_time_hhmm} (${m.timezone})`;
+    }
+    if (m.end_time) {
+      return `${m.start_time} – ${m.end_time} (${m.timezone})`;
+    }
+    return `Starts ${m.start_time} (${m.timezone})`;
+  };
+
   const openScheduleModal = (existing = null) => {
     if (!isManager) return;
     if (existing) {
@@ -170,7 +213,6 @@ const MeetingsWorkspace = ({
         meeting_type: existing.meeting_type || 'Daily Scrum',
         meeting_date: existing.meeting_date || '',
         start_time: existing.start_time || '10:00',
-        end_time: existing.end_time || '10:30',
         timezone: existing.timezone || 'Asia/Kolkata',
         description: existing.description || '',
         agenda: existing.agenda || '',
@@ -182,24 +224,19 @@ const MeetingsWorkspace = ({
       const now = new Date();
       let defaultDate = getLocalTodayStr();
       let defaultStart = getLocalTimeStr(now);
-      const endObj = new Date(now.getTime() + 30 * 60000);
-      let defaultEnd = getLocalTimeStr(endObj);
-      // If adding 30 minutes crosses midnight, default cleanly to tomorrow 10:00 - 10:30
-      if (endObj.getDate() !== now.getDate()) {
+      if (now.getHours() === 23 && now.getMinutes() >= 45) {
         const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
         const y = tomorrow.getFullYear();
         const m = String(tomorrow.getMonth() + 1).padStart(2, '0');
         const day = String(tomorrow.getDate()).padStart(2, '0');
         defaultDate = `${y}-${m}-${day}`;
         defaultStart = '10:00';
-        defaultEnd = '10:30';
       }
       setScheduleForm({
         title: '',
         meeting_type: 'Daily Scrum',
         meeting_date: defaultDate,
         start_time: defaultStart,
-        end_time: defaultEnd,
         timezone: 'Asia/Kolkata',
         description: '',
         agenda: '',
@@ -235,8 +272,8 @@ const MeetingsWorkspace = ({
       failSchedule('Meeting title is required.');
       return;
     }
-    if (!scheduleForm.meeting_date || !scheduleForm.start_time || !scheduleForm.end_time) {
-      failSchedule('Meeting date, start time, and end time are required.');
+    if (!scheduleForm.meeting_date || !scheduleForm.start_time) {
+      failSchedule('Meeting date and start time are required.');
       return;
     }
     const todayStr = getLocalTodayStr();
@@ -250,10 +287,6 @@ const MeetingsWorkspace = ({
         failSchedule('Cannot set start time in the past. Select the current time or later.');
         return;
       }
-    }
-    if (scheduleForm.end_time <= scheduleForm.start_time) {
-      failSchedule('End time must be after start time.');
-      return;
     }
     setSavingSchedule(true);
     try {
@@ -307,6 +340,40 @@ const MeetingsWorkspace = ({
       }
     } catch (err) {
       onToast?.({ message: 'Network error cancelling meeting.', type: 'error' });
+    }
+  };
+
+  const handleConfirmEndMeeting = async () => {
+    const targetMeeting = confirmEndMeeting;
+    if (!isManager || !activeProjectId || !userSession?.token || !targetMeeting) return;
+    setEndingMeeting(true);
+    try {
+      const res = await fetch(
+        `${BACKEND_URL}/api/scrum-master/projects/${activeProjectId}/meetings/${targetMeeting.id}/end/`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${userSession.token}` },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onToast?.({ message: data.error || data.detail || 'Failed to end meeting.', type: 'error' });
+      } else {
+        onToast?.({ message: data.message || 'Meeting ended and duration recorded.', type: 'success' });
+        if (activeJitsiSession?.meeting?.id === targetMeeting.id) {
+          setActiveJitsiSession(null);
+        }
+        if (detailMeeting?.id === targetMeeting.id && data.meeting) {
+          setDetailMeeting(data.meeting);
+        }
+        setConfirmEndMeeting(null);
+        fetchMeetings();
+        onRefreshParent?.();
+      }
+    } catch (err) {
+      onToast?.({ message: 'Network error while ending meeting.', type: 'error' });
+    } finally {
+      setEndingMeeting(false);
     }
   };
 
@@ -581,8 +648,11 @@ const MeetingsWorkspace = ({
           key={activeJitsiSession.meeting?.id || 'active-jitsi'}
           meeting={activeJitsiSession.meeting}
           jitsiConfig={activeJitsiSession.jitsi}
+          canManage={isManager}
           onLeaveMeeting={handleLeaveEmbeddedMeeting}
+          onRequestEndMeeting={(m) => setConfirmEndMeeting(m)}
           leaving={leavingMeeting}
+          ending={endingMeeting}
         />
       )}
 
@@ -714,8 +784,13 @@ const MeetingsWorkspace = ({
                           <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-500 pt-0.5">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="w-3.5 h-3.5" />
-                              <span>{m.start_time} – {m.end_time} ({m.timezone})</span>
+                              <span>{formatMeetingTimeDisplay(m)}</span>
                             </span>
+                            {m.status === 'Completed' && m.actual_duration_display && (
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-extrabold">
+                                Duration: {m.actual_duration_display}
+                              </span>
+                            )}
                             <span className="inline-flex items-center gap-1">
                               <Users className="w-3.5 h-3.5" />
                               <span>{m.participants_count} invited • {m.attendance_count} joined</span>
@@ -748,6 +823,16 @@ const MeetingsWorkspace = ({
                           </button>
                           {isManager && m.status !== 'Cancelled' && m.status !== 'Completed' && (
                             <>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmEndMeeting(m)}
+                                disabled={endingMeeting}
+                                className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                                title="End Meeting & Record Duration"
+                              >
+                                <StopCircle className="w-3.5 h-3.5" />
+                                <span>End Meeting</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => openScheduleModal(m)}
@@ -818,7 +903,7 @@ const MeetingsWorkspace = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Date *</label>
                   <input
@@ -847,16 +932,6 @@ const MeetingsWorkspace = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">End Time *</label>
-                  <input
-                    type="time"
-                    required
-                    value={scheduleForm.end_time}
-                    onChange={(e) => setScheduleForm((p) => ({ ...p, end_time: e.target.value }))}
-                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
-                  />
-                </div>
-                <div>
                   <label className="block font-bold text-slate-700 mb-1">Status</label>
                   <select
                     value={scheduleForm.status}
@@ -865,8 +940,6 @@ const MeetingsWorkspace = ({
                   >
                     <option value="Scheduled">Scheduled</option>
                     <option value="Ongoing">Ongoing</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Cancelled">Cancelled</option>
                   </select>
                 </div>
               </div>
@@ -964,8 +1037,23 @@ const MeetingsWorkspace = ({
                 </div>
                 <h3 className="editorial-modal-title">{detailMeeting.title}</h3>
                 <p className="text-slate-500 font-semibold mt-0.5">
-                  {detailMeeting.project_title} • {detailMeeting.meeting_date} ({detailMeeting.start_time} – {detailMeeting.end_time} {detailMeeting.timezone})
+                  {detailMeeting.project_title} • {detailMeeting.meeting_date} ({formatMeetingTimeDisplay(detailMeeting)})
                 </p>
+                {detailMeeting.status === 'Completed' && (
+                  <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11px] font-bold text-slate-600">
+                    <span>
+                      Actual Start: <strong className="text-slate-900">{detailMeeting.actual_start_time_display || detailMeeting.start_time}</strong>
+                    </span>
+                    <span>
+                      Actual End: <strong className="text-slate-900">{detailMeeting.actual_end_time_display || detailMeeting.end_time || '—'}</strong>
+                    </span>
+                    {detailMeeting.actual_duration_display && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-extrabold">
+                        Duration: {detailMeeting.actual_duration_display}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
               <button
                 type="button"
@@ -1226,6 +1314,44 @@ const MeetingsWorkspace = ({
                 className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-extrabold cursor-pointer"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CONFIRMATION DIALOG: END MEETING (SCRUM MASTER ONLY) */}
+      {confirmEndMeeting && isManager && (
+        <div className="fixed inset-0 z-[110] bg-slate-900/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="p-6 rounded-3xl max-w-md w-full bg-white border border-slate-200 text-slate-900 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-black text-slate-900">End Meeting for Everyone?</h3>
+                <p className="text-slate-600 leading-relaxed">
+                  Are you sure you want to end <strong>{confirmEndMeeting.title}</strong>? This will record the server&apos;s actual end time and meeting duration, mark the meeting as <strong>Completed</strong>, and prevent participants from joining again.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmEndMeeting(null)}
+                disabled={endingMeeting}
+                className="px-4 py-2 rounded-xl font-bold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmEndMeeting}
+                disabled={endingMeeting}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              >
+                <StopCircle className="w-3.5 h-3.5" />
+                <span>{endingMeeting ? 'Ending Meeting...' : 'Confirm End Meeting'}</span>
               </button>
             </div>
           </div>

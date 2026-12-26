@@ -1968,6 +1968,155 @@ class ScrumMasterStage5Tests(APITestCase):
             self.assertFalse(join_fl.data['jitsi']['is_moderator'])
             self.assertIsNotNone(join_fl.data['jitsi']['jwt'])
 
+    def test_meeting_optional_end_time_end_meeting_durations_and_access_control(self):
+        future_day = (timezone.localdate() + timedelta(days=2)).isoformat()
+        sm_a_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
+        sm_b_tok = self._login('sm_s5_b', 'ScrumPass123!', 'scrum_master')
+        cl_a_tok = self._login('client_s5_a', 'ClientPass123!', 'client')
+        fl_a_tok = self._login('fl_s5_a', 'FreelancerPass123!', 'freelancer')
+
+        # 1. Schedule a meeting WITHOUT end_time
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_a_tok}')
+        create_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Open-Ended Architecture Sync',
+                'meeting_type': 'Project Discussion',
+                'agenda': 'Discuss schema and release cadence',
+                'meeting_date': future_day,
+                'start_time': '10:00',
+                'invited_participant_ids': [self.client_a.id, self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        mt1 = create_res.data['meeting']
+        mt1_id = mt1['id']
+        self.assertIsNone(mt1['end_time'])
+        self.assertIsNone(mt1['actual_end_time'])
+        self.assertIsNone(mt1['actual_duration_minutes'])
+
+        # Participant conflict check still detects overlapping start windows when existing meeting has no end_time
+        conflict_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Conflicting Sync',
+                'meeting_type': 'Daily Scrum',
+                'meeting_date': future_day,
+                'start_time': '10:15',
+                'invited_participant_ids': [self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(conflict_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Join meeting as Scrum Master A -> transitions to Ongoing and sets actual_start_time
+        join_sm = self.client.post(f'/api/meetings/{mt1_id}/join/')
+        self.assertEqual(join_sm.status_code, status.HTTP_200_OK)
+        self.assertEqual(join_sm.data['meeting']['status'], 'Ongoing')
+        self.assertIsNotNone(join_sm.data['meeting']['actual_start_time'])
+
+        # 3. Client, Freelancer, and unassigned Scrum Master CANNOT end the meeting
+        for denied_tok in (cl_a_tok, fl_a_tok, sm_b_tok):
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {denied_tok}')
+            end_denied = self.client.post(f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt1_id}/end/')
+            self.assertEqual(end_denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 4. Individual participant leaving must NOT complete the meeting
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {fl_a_tok}')
+        self.assertEqual(self.client.post(f'/api/meetings/{mt1_id}/join/').status_code, status.HTTP_200_OK)
+        leave_fl = self.client.post(f'/api/meetings/{mt1_id}/leave/')
+        self.assertEqual(leave_fl.status_code, status.HTTP_200_OK)
+        self.assertEqual(leave_fl.data['meeting']['status'], 'Ongoing')
+        self.assertEqual(Meeting.objects.get(id=mt1_id).status, 'Ongoing')
+
+        # 5. End meeting after 5 minutes
+        five_mins_ago = timezone.now() - timedelta(minutes=5)
+        Meeting.objects.filter(id=mt1_id).update(actual_start_time=five_mins_ago)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_a_tok}')
+        end_res_5 = self.client.post(f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt1_id}/end/')
+        self.assertEqual(end_res_5.status_code, status.HTTP_200_OK)
+        ended_mt1 = end_res_5.data['meeting']
+        self.assertEqual(ended_mt1['status'], 'Completed')
+        self.assertEqual(ended_mt1['actual_duration_minutes'], 5)
+        self.assertIsNotNone(ended_mt1['actual_end_time'])
+        self.assertEqual(ended_mt1['ended_by_id'], self.sm_a.id)
+        original_end_ts = ended_mt1['actual_end_time']
+
+        # Repeated end request rejected and original timestamp/duration preserved
+        repeat_end = self.client.post(f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt1_id}/end/')
+        self.assertEqual(repeat_end.status_code, status.HTTP_400_BAD_REQUEST)
+        mt1_db = Meeting.objects.get(id=mt1_id)
+        self.assertEqual(mt1_db.actual_end_time.isoformat(), original_end_ts)
+        self.assertEqual(mt1_db.actual_duration_minutes, 5)
+
+        # Completed meetings cannot be joined again
+        for tok in (sm_a_tok, cl_a_tok, fl_a_tok):
+            self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {tok}')
+            rejoin = self.client.post(f'/api/meetings/{mt1_id}/join/')
+            self.assertEqual(rejoin.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Attendance, minutes, and action items remain preserved / operational after completion
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_a_tok}')
+        att_res = self.client.get(f'/api/meetings/{mt1_id}/attendance/')
+        self.assertEqual(att_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(att_res.data['attendance']), 3)
+        att_statuses = {a['participant_id']: a['status'] for a in att_res.data['attendance']}
+        self.assertEqual(att_statuses.get(self.sm_a.id), 'Joined')
+        self.assertEqual(att_statuses.get(self.fl_a.id), 'Left')
+        self.assertEqual(att_statuses.get(self.client_a.id), 'Invited')
+        min_res = self.client.post(
+            f'/api/meetings/{mt1_id}/minutes/',
+            {
+                'summary': 'Reviewed architecture without fixed end time.',
+                'decisions_made': 'Approved API contract.',
+            },
+            format='json',
+        )
+        self.assertEqual(min_res.status_code, status.HTTP_201_CREATED)
+        ai_res = self.client.post(
+            f'/api/meetings/{mt1_id}/action-items/',
+            {
+                'title': 'Verify migration script',
+                'responsible_person_id': self.fl_a.id,
+            },
+            format='json',
+        )
+        self.assertEqual(ai_res.status_code, status.HTTP_201_CREATED)
+
+        # 6. End meetings after 10 minutes and 30 minutes
+        for start_str, mins in (('13:00', 10), ('16:00', 30)):
+            mt_create = self.client.post(
+                f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+                {
+                    'title': f'Sprint Check ({mins}m)',
+                    'meeting_type': 'Daily Scrum',
+                    'meeting_date': future_day,
+                    'start_time': start_str,
+                    'invited_participant_ids': [self.client_a.id, self.fl_a.id],
+                },
+                format='json',
+            )
+            self.assertEqual(mt_create.status_code, status.HTTP_201_CREATED)
+            mid = mt_create.data['meeting']['id']
+            self.assertEqual(self.client.post(f'/api/meetings/{mid}/join/').status_code, status.HTTP_200_OK)
+            Meeting.objects.filter(id=mid).update(actual_start_time=timezone.now() - timedelta(minutes=mins))
+            end_res = self.client.post(f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mid}/end/')
+            self.assertEqual(end_res.status_code, status.HTTP_200_OK)
+            self.assertEqual(end_res.data['meeting']['status'], 'Completed')
+            self.assertEqual(end_res.data['meeting']['actual_duration_minutes'], mins)
+
+        # 7. Stage 6 report JSON and PDF reflect completed meetings and actual duration
+        rep_res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/summary/')
+        self.assertEqual(rep_res.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(rep_res.data.get('meetings', [])), 3)
+        durations = {m['id']: m['actual_duration_minutes'] for m in rep_res.data['meetings']}
+        self.assertEqual(durations.get(mt1_id), 5)
+
+        pdf_res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/?report_type=project')
+        self.assertEqual(pdf_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+
 
 class ScrumMasterStage6Tests(APITestCase):
     def setUp(self):

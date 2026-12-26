@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   ExternalLink,
   Info,
+  StopCircle,
 } from 'lucide-react';
 
 const jitsiScriptPromises = {};
@@ -210,8 +211,11 @@ function loadJitsiExternalApi(domain, { forceReload = false } = {}) {
 const JitsiMeetingRoom = ({
   meeting,
   jitsiConfig,
+  canManage = false,
   onLeaveMeeting,
+  onRequestEndMeeting,
   leaving = false,
+  ending = false,
 }) => {
   const containerRef = useRef(null);
   const apiRef = useRef(null);
@@ -251,6 +255,9 @@ const JitsiMeetingRoom = ({
         loadingTimer = null;
       }
       if (apiRef.current) {
+        try {
+          apiRef.current.executeCommand('hangup');
+        } catch (e) {}
         try {
           apiRef.current.dispose();
         } catch (e) {}
@@ -496,7 +503,14 @@ const JitsiMeetingRoom = ({
           <p className="text-[11px] text-slate-300 font-medium flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1">
               <Clock className="w-3.5 h-3.5" />
-              <span>{meeting?.meeting_date} • {meeting?.start_time} – {meeting?.end_time} ({meeting?.timezone})</span>
+              <span>
+                {meeting?.meeting_date} •{' '}
+                {meeting?.status === 'Completed' && meeting?.actual_end_time_hhmm
+                  ? `Actual: ${meeting?.actual_start_time_hhmm || meeting?.start_time} – ${meeting?.actual_end_time_hhmm} (${meeting?.actual_duration_display || 'Completed'})`
+                  : meeting?.end_time
+                  ? `${meeting?.start_time} – ${meeting?.end_time} (${meeting?.timezone})`
+                  : `Starts ${meeting?.start_time} (${meeting?.timezone})`}
+              </span>
             </span>
             <span>Room: {roomName}</span>
             <span>Host: {cleanDomain || rawDomain}</span>
@@ -522,10 +536,21 @@ const JitsiMeetingRoom = ({
           >
             {showSidePanel ? 'Hide Agenda & Roster' : 'Show Agenda & Roster'}
           </button>
+          {canManage && meeting?.status !== 'Completed' && meeting?.status !== 'Cancelled' && (
+            <button
+              type="button"
+              onClick={() => onRequestEndMeeting?.(meeting)}
+              disabled={ending}
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <StopCircle className="w-3.5 h-3.5" />
+              <span>{ending ? 'Ending...' : 'End Meeting'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleManualLeave}
-            disabled={leaving}
+            disabled={leaving || ending}
             className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
           >
             <PhoneOff className="w-3.5 h-3.5" />
@@ -533,6 +558,26 @@ const JitsiMeetingRoom = ({
           </button>
         </div>
       </div>
+
+      {/* Host Ended Meeting Banner for Active Participants */}
+      {meeting?.status === 'Completed' && (
+        <div className="px-4 py-2.5 text-xs font-extrabold bg-amber-100 border-b border-amber-300 text-amber-950 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            This meeting was ended by the Scrum Master
+            {meeting?.actual_end_time_hhmm ? ` at ${meeting.actual_end_time_hhmm}` : ''}
+            {meeting?.actual_duration_display ? ` (Duration: ${meeting.actual_duration_display})` : ''}.
+            {' '}Please click Leave Meeting to exit and record your departure.
+          </span>
+          <button
+            type="button"
+            onClick={handleManualLeave}
+            disabled={leaving}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold cursor-pointer"
+          >
+            {leaving ? 'Leaving...' : 'Leave Meeting Now'}
+          </button>
+        </div>
+      )}
 
       {/* Security / Connection Notice Bars */}
       {jitsiConfig?.security_notice && (

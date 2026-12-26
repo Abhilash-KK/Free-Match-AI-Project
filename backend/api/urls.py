@@ -113,6 +113,7 @@ urlpatterns = [
     path('scrum-master/projects/<str:project_id>/meetings/', views.scrum_master_meetings_api, name='scrum_master_meetings_api'),
     path('scrum-master/projects/<str:project_id>/meetings/<int:meeting_id>/', views.scrum_master_meeting_detail_api, name='scrum_master_meeting_detail_api'),
     path('scrum-master/projects/<str:project_id>/meetings/<int:meeting_id>/cancel/', views.scrum_master_cancel_meeting_api, name='scrum_master_cancel_meeting_api'),
+    path('scrum-master/projects/<str:project_id>/meetings/<int:meeting_id>/end/', views.scrum_master_end_meeting_api, name='scrum_master_end_meeting_api'),
     path('meetings/my/', views.my_meetings_api, name='my_meetings_api'),
     path('meetings/<int:meeting_id>/', views.meeting_detail_api, name='meeting_detail_api'),
     path('meetings/<int:meeting_id>/join/', views.meeting_join_api, name='meeting_join_api'),

@@ -190,6 +190,7 @@ const ReportsAnalyticsWorkspace = ({
   const freelancersList = reportData?.freelancer_performance || [];
   const trendsList = reportData?.activity_trends || [];
   const tasksList = reportData?.tasks || [];
+  const meetingsList = reportData?.meetings || [];
 
   const statusChartData = {
     labels: (taskAn?.status_distribution || []).map((s) => s.label),
@@ -548,6 +549,7 @@ const ReportsAnalyticsWorkspace = ({
                       { id: 'sprints', label: `Sprint Reports (${sprintsList.length})` },
                       { id: 'freelancers', label: `Freelancer Performance (${freelancersList.length})` },
                       { id: 'tasks', label: `Filtered Tasks (${tasksList.length})` },
+                      { id: 'meetings', label: `Meetings (${meetingsList.length})` },
                     ].map((tab) => (
                       <button
                         key={tab.id}
@@ -756,6 +758,57 @@ const ReportsAnalyticsWorkspace = ({
                                 </span>
                               </td>
                               <td className="py-3 text-slate-500">{t.due_date || '-'}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {activeReportView === 'meetings' && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-600 font-extrabold uppercase">
+                          <th className="pb-2.5">Meeting</th>
+                          <th className="pb-2.5">Type</th>
+                          <th className="pb-2.5">Date</th>
+                          <th className="pb-2.5">Actual Start</th>
+                          <th className="pb-2.5">Actual End</th>
+                          <th className="pb-2.5">Duration</th>
+                          <th className="pb-2.5">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-semibold">
+                        {meetingsList.length === 0 ? (
+                          <tr>
+                            <td colSpan="7" className="py-6 text-center text-slate-400">No meetings match the selected filters.</td>
+                          </tr>
+                        ) : (
+                          meetingsList.map((mt) => (
+                            <tr key={mt.id}>
+                              <td className="py-3 font-extrabold text-slate-900">{mt.title}</td>
+                              <td className="py-3 text-slate-600">{mt.meeting_type}</td>
+                              <td className="py-3 text-slate-500 whitespace-nowrap">{mt.meeting_date || '-'}</td>
+                              <td className="py-3 text-slate-700 whitespace-nowrap">{mt.actual_start_display || mt.scheduled_start || '-'}</td>
+                              <td className="py-3 text-slate-700 whitespace-nowrap">{mt.actual_end_display || '-'}</td>
+                              <td className="py-3 font-extrabold text-indigo-700 whitespace-nowrap">{mt.actual_duration_display || '-'}</td>
+                              <td className="py-3">
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                                    mt.status === 'Completed'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : mt.status === 'Ongoing'
+                                      ? 'bg-blue-50 text-blue-700'
+                                      : mt.status === 'Cancelled'
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : 'bg-slate-100 text-slate-700'
+                                  }`}
+                                >
+                                  {mt.status}
+                                </span>
+                              </td>
                             </tr>
                           ))
                         )}

@@ -8389,13 +8389,13 @@ def _get_project_activities(proj, assignment, contracts=None, viewer_user=None):
     events.extend([])
     proj_meetings = list(Meeting.objects.filter(project=proj).order_by('-meeting_date', '-start_time'))
     for mt in proj_meetings:
-        mt_dt = mt.updated_at or mt.created_at
+        mt_dt = mt.actual_end_time or mt.updated_at or mt.created_at
         if mt_dt:
             events.append({
                 "id": f"meeting_{mt.id}",
                 "category": "project",
                 "title": f"Meeting: {mt.title} ({mt.status})",
-                "description": f"{mt.meeting_type} scheduled for {mt.meeting_date.isoformat()} ({mt.start_time.strftime('%H:%M')} - {mt.end_time.strftime('%H:%M')} {mt.timezone_name}).",
+                "description": f"{mt.meeting_type} on {mt.meeting_date.isoformat()} ({_format_meeting_time_window(mt)}).",
                 "status_badge": mt.status,
                 "project_id": proj.id,
                 "project_title": proj.title,
@@ -10440,28 +10440,83 @@ def _generate_unique_room_name(proj):
     return f"freematch-p{proj.id}-{secrets.token_hex(10)}"
 
 
+def _effective_meeting_end_time(start_t, end_t=None):
+    """Return explicit end_time or default 30-minute overlap window capped at end of day."""
+    if end_t is not None:
+        return end_t
+    dt_end = datetime.combine(date(2000, 1, 1), start_t) + timedelta(minutes=30)
+    if dt_end.date() > date(2000, 1, 1):
+        return dt_time(23, 59, 59)
+    return dt_end.time()
+
+
+def _format_meeting_duration(minutes):
+    """Human-readable duration string from integer minutes."""
+    if minutes is None:
+        return None
+    mins = max(0, int(minutes))
+    if mins == 0:
+        return "< 1 min"
+    hrs, rem = divmod(mins, 60)
+    if hrs and rem:
+        return f"{hrs} hr{'s' if hrs != 1 else ''} {rem} min{'s' if rem != 1 else ''}"
+    if hrs:
+        return f"{hrs} hr{'s' if hrs != 1 else ''}"
+    return f"{mins} min{'s' if mins != 1 else ''}"
+
+
+def _format_meeting_time_window(meeting):
+    """Safely format a meeting's scheduled or actual time window even when end_time is omitted."""
+    tz = meeting.timezone_name or 'Asia/Kolkata'
+    start_str = meeting.start_time.strftime('%H:%M') if meeting.start_time else ''
+    if meeting.status == 'Completed' and meeting.actual_end_time:
+        a_start = format_ist_datetime(meeting.actual_start_time, '%H:%M') if meeting.actual_start_time else start_str
+        a_end = format_ist_datetime(meeting.actual_end_time, '%H:%M')
+        dur_str = _format_meeting_duration(meeting.actual_duration_minutes)
+        dur_part = f" • {dur_str}" if dur_str else ""
+        return f"{a_start} - {a_end} ({tz}{dur_part})"
+    if meeting.end_time:
+        return f"{start_str} - {meeting.end_time.strftime('%H:%M')} ({tz})"
+    return f"Starts {start_str} ({tz})"
+
+
+def _compute_meeting_scheduled_start_dt(meeting):
+    """Compute timezone-aware scheduled start datetime for fallback actual_start_time."""
+    tz_name = meeting.timezone_name or 'Asia/Kolkata'
+    naive_dt = datetime.combine(meeting.meeting_date, meeting.start_time)
+    try:
+        from zoneinfo import ZoneInfo
+        return timezone.make_aware(naive_dt, ZoneInfo(tz_name))
+    except Exception:
+        return timezone.make_aware(naive_dt, timezone.get_current_timezone())
+
+
 def _notify_meeting_participants(meeting, event_kind, actor_user):
     """
     Notify invited Client and Freelancers (never duplicate same event for same user)
     using the existing Notification model & create_event_notification helper.
     """
     recipients = list(meeting.invited_participants.all())
-    # Also ensure project client is notified if invited, or contracted invited users
-    time_window = f"{meeting.start_time.strftime('%H:%M')} - {meeting.end_time.strftime('%H:%M')} ({meeting.timezone_name})"
+    time_window = _format_meeting_time_window(meeting)
     date_str = meeting.meeting_date.isoformat()
 
     if event_kind == 'created':
         title_text = f"Meeting Scheduled: {meeting.title}"
-        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' on {date_str} at {time_window}."
+        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' on {date_str} ({time_window})."
         key_prefix = f"MEETING_INVITE_{meeting.id}"
     elif event_kind == 'updated':
         title_text = f"Meeting Updated: {meeting.title}"
-        body_text = f"{meeting.meeting_type} details updated: {date_str} at {time_window} (Status: {meeting.status})."
+        body_text = f"{meeting.meeting_type} details updated: {date_str} ({time_window}, Status: {meeting.status})."
         key_prefix = f"MEETING_UPD_{meeting.id}_{int(timezone.now().timestamp())}"
     elif event_kind == 'cancelled':
         title_text = f"Meeting Cancelled: {meeting.title}"
-        body_text = f"{meeting.meeting_type} scheduled for {date_str} at {time_window} has been cancelled."
+        body_text = f"{meeting.meeting_type} scheduled for {date_str} ({time_window}) has been cancelled."
         key_prefix = f"MEETING_CANCEL_{meeting.id}"
+    elif event_kind == 'completed':
+        title_text = f"Meeting Ended: {meeting.title}"
+        dur_label = _format_meeting_duration(meeting.actual_duration_minutes) or "0 mins"
+        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' ended by Scrum Master (Duration: {dur_label})."
+        key_prefix = f"MEETING_END_{meeting.id}"
     else:
         return
 
@@ -10567,6 +10622,13 @@ def _serialize_meeting(meeting, include_records=False):
         for it in meeting.action_items.select_related('responsible_person', 'scrum_task').all()
     ]
 
+    ended_by = getattr(meeting, 'ended_by', None)
+    ended_by_name = (
+        (f"{ended_by.first_name} {ended_by.last_name}".strip() or ended_by.username)
+        if ended_by
+        else None
+    )
+
     payload = {
         "id": meeting.id,
         "project_id": meeting.project_id,
@@ -10578,6 +10640,16 @@ def _serialize_meeting(meeting, include_records=False):
         "meeting_date": meeting.meeting_date.isoformat() if meeting.meeting_date else None,
         "start_time": meeting.start_time.strftime('%H:%M') if meeting.start_time else None,
         "end_time": meeting.end_time.strftime('%H:%M') if meeting.end_time else None,
+        "actual_start_time": meeting.actual_start_time.isoformat() if meeting.actual_start_time else None,
+        "actual_start_time_display": format_ist_datetime(meeting.actual_start_time) if meeting.actual_start_time else None,
+        "actual_start_time_hhmm": format_ist_datetime(meeting.actual_start_time, '%H:%M') if meeting.actual_start_time else None,
+        "actual_end_time": meeting.actual_end_time.isoformat() if meeting.actual_end_time else None,
+        "actual_end_time_display": format_ist_datetime(meeting.actual_end_time) if meeting.actual_end_time else None,
+        "actual_end_time_hhmm": format_ist_datetime(meeting.actual_end_time, '%H:%M') if meeting.actual_end_time else None,
+        "actual_duration_minutes": meeting.actual_duration_minutes,
+        "actual_duration_display": _format_meeting_duration(meeting.actual_duration_minutes),
+        "ended_by_id": meeting.ended_by_id,
+        "ended_by_name": ended_by_name,
         "timezone": meeting.timezone_name,
         "room_name": meeting.room_name,
         "status": meeting.status,
@@ -10598,21 +10670,25 @@ def _serialize_meeting(meeting, include_records=False):
     return payload
 
 
-def _find_participant_schedule_conflict(participant_ids, meeting_date, start_time, end_time, exclude_meeting_id=None):
+def _find_participant_schedule_conflict(participant_ids, meeting_date, start_time, end_time=None, exclude_meeting_id=None):
     """Return (conflicting_meeting, user) if any participant already has an overlapping Scheduled/Ongoing meeting."""
     if not participant_ids:
         return (None, None)
+    target_end = _effective_meeting_end_time(start_time, end_time)
     qs = Meeting.objects.filter(
         status__in=['Scheduled', 'Ongoing'],
         meeting_date=meeting_date,
-        start_time__lt=end_time,
-        end_time__gt=start_time,
     ).filter(
         Q(created_by_id__in=participant_ids) | Q(invited_participants__id__in=participant_ids)
     ).distinct()
     if exclude_meeting_id is not None:
         qs = qs.exclude(id=exclude_meeting_id)
-    conflict = qs.first()
+    conflict = None
+    for cand in qs:
+        cand_end = _effective_meeting_end_time(cand.start_time, cand.end_time)
+        if cand.start_time < target_end and cand_end > start_time:
+            conflict = cand
+            break
     if not conflict:
         return (None, None)
     conflict_user = None
@@ -10704,7 +10780,9 @@ def scrum_master_meetings_api(request, project_id):
     meeting_type = (data.get('meeting_type') or 'Daily Scrum').strip()
     meeting_date = _parse_date_field(data.get('meeting_date'))
     start_time = _parse_time_field(data.get('start_time'))
-    end_time = _parse_time_field(data.get('end_time'))
+    raw_end_time = data.get('end_time')
+    has_raw_end = raw_end_time not in (None, '')
+    end_time = _parse_time_field(raw_end_time) if has_raw_end else None
     tz_name = (data.get('timezone') or 'Asia/Kolkata').strip() or 'Asia/Kolkata'
     requested_status = (data.get('status') or 'Scheduled').strip()
     custom_room = (data.get('room_name') or '').strip()
@@ -10738,14 +10816,16 @@ def scrum_master_meetings_api(request, project_id):
                 {"error": "Cannot schedule a meeting on a past date. Select today or a future date."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-    if not start_time or not end_time:
-        return Response({"error": "Valid start_time and end_time (HH:MM) are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not start_time:
+        return Response({"error": "Valid start_time (HH:MM) is required."}, status=status.HTTP_400_BAD_REQUEST)
+    if has_raw_end and not end_time:
+        return Response({"error": "Invalid end_time format. Expected HH:MM."}, status=status.HTTP_400_BAD_REQUEST)
     if requested_status in ('Scheduled', 'Ongoing') and meeting_date == today_in_tz and start_time < now_time_hhmm:
         return Response(
             {"error": "Cannot schedule a meeting in a past time. Select the current time or later."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    if end_time <= start_time:
+    if end_time is not None and end_time <= start_time:
         return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
 
     if custom_room:
@@ -10789,7 +10869,7 @@ def scrum_master_meetings_api(request, project_id):
                 else 'a participant'
             )
             return Response(
-                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' ({conflict.start_time.strftime('%H:%M')} - {conflict.end_time.strftime('%H:%M')}) on {meeting_date.isoformat()}."},
+                {"error": f"Schedule conflict: {c_name} already has meeting '{conflict.title}' ({_format_meeting_time_window(conflict)}) on {meeting_date.isoformat()}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -10803,6 +10883,7 @@ def scrum_master_meetings_api(request, project_id):
             meeting_date=meeting_date,
             start_time=start_time,
             end_time=end_time,
+            actual_start_time=timezone.now() if requested_status == 'Ongoing' else None,
             timezone_name=tz_name,
             room_name=room_name,
             created_by=request.user,
@@ -10852,6 +10933,12 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
     if request.method == 'GET':
         return Response({"meeting": _serialize_meeting(meeting, include_records=True)}, status=status.HTTP_200_OK)
 
+    if meeting.status in ('Completed', 'Cancelled'):
+        return Response(
+            {"error": f"{meeting.status} meetings cannot be modified."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     data = request.data or {}
     new_title = str(data.get('title') if 'title' in data else meeting.title).strip()
     new_desc = str(data.get('description') if 'description' in data else meeting.description).strip()
@@ -10860,7 +10947,16 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
     new_status = str(data.get('status') if 'status' in data else meeting.status).strip()
     new_date = _parse_date_field(data.get('meeting_date')) if 'meeting_date' in data else meeting.meeting_date
     new_start = _parse_time_field(data.get('start_time')) if 'start_time' in data else meeting.start_time
-    new_end = _parse_time_field(data.get('end_time')) if 'end_time' in data else meeting.end_time
+    if 'end_time' in data:
+        raw_new_end = data.get('end_time')
+        if raw_new_end in (None, ''):
+            new_end = None
+        else:
+            new_end = _parse_time_field(raw_new_end)
+            if not new_end:
+                return Response({"error": "Invalid end_time format. Expected HH:MM."}, status=status.HTTP_400_BAD_REQUEST)
+    else:
+        new_end = meeting.end_time
     new_tz = str(data.get('timezone') if 'timezone' in data else meeting.timezone_name).strip() or 'Asia/Kolkata'
 
     if not new_title:
@@ -10869,8 +10965,8 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
         return Response({"error": f"Invalid meeting_type."}, status=status.HTTP_400_BAD_REQUEST)
     if new_status not in VALID_MEETING_STATUSES:
         return Response({"error": f"Invalid meeting status."}, status=status.HTTP_400_BAD_REQUEST)
-    if not new_date or not new_start or not new_end:
-        return Response({"error": "Valid meeting_date, start_time, and end_time are required."}, status=status.HTTP_400_BAD_REQUEST)
+    if not new_date or not new_start:
+        return Response({"error": "Valid meeting_date and start_time are required."}, status=status.HTTP_400_BAD_REQUEST)
     if new_status in ('Scheduled', 'Ongoing') and ('meeting_date' in data or 'start_time' in data or 'end_time' in data):
         try:
             from zoneinfo import ZoneInfo
@@ -10889,7 +10985,7 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
                 {"error": "Cannot set meeting start time in the past. Select the current time or later."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-    if new_end <= new_start:
+    if new_end is not None and new_end <= new_start:
         return Response({"error": "Meeting end_time must be after start_time."}, status=status.HTTP_400_BAD_REQUEST)
 
     allowed_map = _get_allowed_meeting_project_users(proj, request.user)
@@ -10991,6 +11087,73 @@ def scrum_master_cancel_meeting_api(request, project_id, meeting_id):
     return Response(
         {
             "message": f"Meeting '{meeting.title}' cancelled.",
+            "meeting": _serialize_meeting(meeting, include_records=True),
+        },
+        status=status.HTTP_200_OK,
+    )
+
+
+@api_view(['POST'])
+@authentication_classes([SignedBearerAuthentication, SessionAuthentication])
+@permission_classes([IsAuthenticated, IsScrumMasterRole])
+def scrum_master_end_meeting_api(request, project_id, meeting_id):
+    """Scrum Master-only: Authoritatively end an active meeting, recording server actual_end_time & duration."""
+    proj = _resolve_project_param(project_id)
+    if not proj:
+        return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    assignment = get_active_scrum_assignment(request.user, proj)
+    if not assignment:
+        return Response(
+            {"error": "You are not actively assigned as Scrum Master for this project."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    with transaction.atomic():
+        meeting = Meeting.objects.select_for_update().filter(id=meeting_id, project=proj).first()
+        if not meeting:
+            return Response({"error": "Meeting not found in this project."}, status=status.HTTP_404_NOT_FOUND)
+
+        if meeting.status == 'Completed':
+            return Response(
+                {
+                    "error": "This meeting has already been completed.",
+                    "meeting": _serialize_meeting(meeting, include_records=True),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if meeting.status == 'Cancelled':
+            return Response(
+                {"error": "Cancelled meetings cannot be ended."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        end_ts = timezone.now()
+        start_ts = meeting.actual_start_time
+        if not start_ts:
+            scheduled_dt = _compute_meeting_scheduled_start_dt(meeting)
+            start_ts = scheduled_dt if scheduled_dt <= end_ts else end_ts
+
+        duration_mins = max(0, int(round((end_ts - start_ts).total_seconds() / 60.0)))
+        meeting.actual_start_time = start_ts
+        meeting.actual_end_time = end_ts
+        meeting.actual_duration_minutes = duration_mins
+        meeting.ended_by = request.user
+        meeting.status = 'Completed'
+        meeting.save(update_fields=[
+            'actual_start_time',
+            'actual_end_time',
+            'actual_duration_minutes',
+            'ended_by',
+            'status',
+            'updated_at',
+        ])
+
+    _notify_meeting_participants(meeting, 'completed', request.user)
+
+    return Response(
+        {
+            "message": f"Meeting '{meeting.title}' ended ({_format_meeting_duration(meeting.actual_duration_minutes)}).",
             "meeting": _serialize_meeting(meeting, include_records=True),
         },
         status=status.HTTP_200_OK,
@@ -11106,7 +11269,12 @@ def meeting_join_api(request, meeting_id):
 
     if meeting.status == 'Scheduled':
         meeting.status = 'Ongoing'
-        meeting.save(update_fields=['status', 'updated_at'])
+        if not meeting.actual_start_time:
+            meeting.actual_start_time = now_ts
+        meeting.save(update_fields=['status', 'actual_start_time', 'updated_at'])
+    elif meeting.status == 'Ongoing' and not meeting.actual_start_time:
+        meeting.actual_start_time = now_ts
+        meeting.save(update_fields=['actual_start_time', 'updated_at'])
 
     return Response({
         "message": f"Joined meeting '{meeting.title}'.",
@@ -11150,6 +11318,7 @@ def meeting_leave_api(request, meeting_id):
     return Response({
         "message": "Recorded meeting departure.",
         "attendance": _serialize_meeting_attendance(att),
+        "meeting": _serialize_meeting(meeting, include_records=True),
     }, status=status.HTTP_200_OK)
 
 
@@ -11756,12 +11925,37 @@ def _build_scrum_master_project_report(proj, assignment, filters):
                     b['task_updates'] += 1
                     b['total_events'] += 1
 
-    for mt in Meeting.objects.filter(project=proj):
-        if mt.meeting_date:
-            b = _ensure_bucket(mt.meeting_date)
+    proj_meetings_list = list(
+        Meeting.objects.filter(project=proj)
+        .select_related('ended_by')
+        .order_by('-meeting_date', '-start_time')
+    )
+    filtered_meetings_report = []
+    for mt in proj_meetings_list:
+        ref_date = localtime(mt.actual_end_time).date() if mt.actual_end_time else mt.meeting_date
+        if ref_date:
+            b = _ensure_bucket(ref_date)
             if b:
                 b['meetings_count'] += 1
                 b['total_events'] += 1
+        if filters['start_date'] and ref_date and ref_date < filters['start_date']:
+            continue
+        if filters['end_date'] and ref_date and ref_date > filters['end_date']:
+            continue
+        filtered_meetings_report.append({
+            "id": mt.id,
+            "title": mt.title,
+            "meeting_type": mt.meeting_type,
+            "status": mt.status,
+            "meeting_date": mt.meeting_date.isoformat() if mt.meeting_date else None,
+            "scheduled_start": mt.start_time.strftime('%H:%M') if mt.start_time else '',
+            "actual_start_time": mt.actual_start_time.isoformat() if mt.actual_start_time else None,
+            "actual_start_display": format_ist_datetime(mt.actual_start_time, '%b %d, %Y %I:%M %p') if mt.actual_start_time else (mt.start_time.strftime('%H:%M') if mt.start_time else '-'),
+            "actual_end_time": mt.actual_end_time.isoformat() if mt.actual_end_time else None,
+            "actual_end_display": format_ist_datetime(mt.actual_end_time, '%b %d, %Y %I:%M %p') if mt.actual_end_time else (mt.end_time.strftime('%H:%M') if mt.end_time else '-'),
+            "actual_duration_minutes": mt.actual_duration_minutes,
+            "actual_duration_display": _format_meeting_duration(mt.actual_duration_minutes) or ('Ongoing' if mt.status == 'Ongoing' else '-'),
+        })
 
     activity_trends = [trend_buckets[k] for k in sorted(trend_buckets.keys())]
 
@@ -11827,6 +12021,14 @@ def _build_scrum_master_project_report(proj, assignment, filters):
         "tasks": serialized_tasks,
         "freelancer_performance": freelancer_reports,
         "activity_trends": activity_trends,
+        "meetings": filtered_meetings_report,
+        "meetings_summary": {
+            "total": len(filtered_meetings_report),
+            "completed": sum(1 for m in filtered_meetings_report if m['status'] == 'Completed'),
+            "ongoing": sum(1 for m in filtered_meetings_report if m['status'] == 'Ongoing'),
+            "scheduled": sum(1 for m in filtered_meetings_report if m['status'] == 'Scheduled'),
+            "total_actual_duration_minutes": sum((m['actual_duration_minutes'] or 0) for m in filtered_meetings_report),
+        },
     }
 
 
@@ -12136,6 +12338,39 @@ def _generate_stage6_report_pdf(report_data, report_type='project', requested_by
         elements.append(t_tk)
     else:
         elements.append(Paragraph("No Scrum tasks match the selected filters.", body_style))
+
+    if report_type == 'project':
+        mt_list = report_data.get('meetings', [])
+        elements.append(Spacer(1, 10))
+        elements.append(Paragraph("Meetings & Actual Duration Summary", h2_style))
+        if mt_list:
+            mt_rows = [['Meeting Title', 'Type', 'Date', 'Actual Start', 'Actual End', 'Duration', 'Status']]
+            for mt in mt_list[:25]:
+                mt_rows.append([
+                    _p(mt['title'], cell_small_style),
+                    _p(mt['meeting_type'], cell_small_style),
+                    _p(mt['meeting_date'] or '-', cell_small_style),
+                    _p(mt['actual_start_display'], cell_small_style),
+                    _p(mt['actual_end_display'], cell_small_style),
+                    _p(mt['actual_duration_display'], cell_small_style),
+                    _p(mt['status'], cell_small_style),
+                ])
+            t_mt = Table(mt_rows, colWidths=[118, 72, 58, 86, 86, 56, 54], repeatRows=1)
+            t_mt.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f766e')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, 0), 8),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
+                ('TOPPADDING', (0, 0), (-1, -1), 4),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+                ('LEFTPADDING', (0, 0), (-1, -1), 5),
+                ('RIGHTPADDING', (0, 0), (-1, -1), 5),
+            ]))
+            elements.append(t_mt)
+        else:
+            elements.append(Paragraph("No meetings recorded for this filter.", body_style))
 
     doc.build(elements, canvasmaker=NumberedCanvas)
     pdf_bytes = buffer.getvalue()

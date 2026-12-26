@@ -684,7 +684,10 @@ class Meeting(models.Model):
     meeting_type = models.CharField(max_length=40, choices=MEETING_TYPES, default='Daily Scrum')
     meeting_date = models.DateField()
     start_time = models.TimeField()
-    end_time = models.TimeField()
+    end_time = models.TimeField(null=True, blank=True)
+    actual_start_time = models.DateTimeField(null=True, blank=True)
+    actual_end_time = models.DateTimeField(null=True, blank=True)
+    actual_duration_minutes = models.PositiveIntegerField(null=True, blank=True)
     timezone_name = models.CharField(max_length=64, default='Asia/Kolkata')
     room_name = models.CharField(max_length=150, unique=True)
     invited_participants = models.ManyToManyField(
@@ -698,6 +701,13 @@ class Meeting(models.Model):
         null=True,
         blank=True,
         related_name='created_meetings',
+    )
+    ended_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='ended_meetings',
     )
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='Scheduled')
     created_at = models.DateTimeField(auto_now_add=True)
