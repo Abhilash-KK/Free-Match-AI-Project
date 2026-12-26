@@ -1783,7 +1783,9 @@ class ScrumMasterStage5Tests(APITestCase):
         )
 
     def test_participant_access_attendance_minutes_and_action_items(self):
-        future_str = (timezone.localdate() + timedelta(days=1)).isoformat()
+        soon_dt = timezone.localtime() + timedelta(minutes=5)
+        soon_date = soon_dt.date().isoformat()
+        soon_time = soon_dt.strftime('%H:%M')
         sm_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
 
@@ -1793,9 +1795,8 @@ class ScrumMasterStage5Tests(APITestCase):
                 'title': 'Daily Scrum Check-in',
                 'meeting_type': 'Daily Scrum',
                 'agenda': 'Track sprint progress and blockers',
-                'meeting_date': future_str,
-                'start_time': '09:00',
-                'end_time': '09:30',
+                'meeting_date': soon_date,
+                'start_time': soon_time,
                 'invited_participant_ids': [self.client_a.id, self.fl_a.id],
             },
             format='json',
@@ -1912,7 +1913,9 @@ class ScrumMasterStage5Tests(APITestCase):
 
     def test_jitsi_join_config_normalization_and_jwt_domain_guard(self):
         from unittest.mock import patch
-        future_str = (timezone.localdate() + timedelta(days=1)).isoformat()
+        soon_dt = timezone.localtime() + timedelta(minutes=5)
+        soon_date = soon_dt.date().isoformat()
+        soon_time = soon_dt.strftime('%H:%M')
         sm_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
         fl_tok = self._login('fl_s5_a', 'FreelancerPass123!', 'freelancer')
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_tok}')
@@ -1922,9 +1925,8 @@ class ScrumMasterStage5Tests(APITestCase):
             {
                 'title': 'Jitsi Config Guard Test',
                 'meeting_type': 'Daily Scrum',
-                'meeting_date': future_str,
-                'start_time': '11:00',
-                'end_time': '11:30',
+                'meeting_date': soon_date,
+                'start_time': soon_time,
                 'invited_participant_ids': [self.client_a.id, self.fl_a.id],
             },
             format='json',
@@ -2010,7 +2012,14 @@ class ScrumMasterStage5Tests(APITestCase):
         )
         self.assertEqual(conflict_res.status_code, status.HTTP_400_BAD_REQUEST)
 
-        # 2. Join meeting as Scrum Master A -> transitions to Ongoing and sets actual_start_time
+        # 2. Cannot join > 15 minutes before scheduled start; once within join window, SM joins -> Ongoing
+        early_join = self.client.post(f'/api/meetings/{mt1_id}/join/')
+        self.assertEqual(early_join.status_code, status.HTTP_400_BAD_REQUEST)
+        now_local = timezone.localtime()
+        Meeting.objects.filter(id=mt1_id).update(
+            meeting_date=now_local.date(),
+            start_time=now_local.time().replace(second=0, microsecond=0),
+        )
         join_sm = self.client.post(f'/api/meetings/{mt1_id}/join/')
         self.assertEqual(join_sm.status_code, status.HTTP_200_OK)
         self.assertEqual(join_sm.data['meeting']['status'], 'Ongoing')
@@ -2099,6 +2108,11 @@ class ScrumMasterStage5Tests(APITestCase):
             )
             self.assertEqual(mt_create.status_code, status.HTTP_201_CREATED)
             mid = mt_create.data['meeting']['id']
+            now_local_loop = timezone.localtime()
+            Meeting.objects.filter(id=mid).update(
+                meeting_date=now_local_loop.date(),
+                start_time=now_local_loop.time().replace(second=0, microsecond=0),
+            )
             self.assertEqual(self.client.post(f'/api/meetings/{mid}/join/').status_code, status.HTTP_200_OK)
             Meeting.objects.filter(id=mid).update(actual_start_time=timezone.now() - timedelta(minutes=mins))
             end_res = self.client.post(f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mid}/end/')
@@ -2116,6 +2130,203 @@ class ScrumMasterStage5Tests(APITestCase):
         pdf_res = self.client.get(f'/api/scrum-master/projects/{self.proj_a.id}/reports/pdf/?report_type=project')
         self.assertEqual(pdf_res.status_code, status.HTTP_200_OK)
         self.assertEqual(pdf_res['Content-Type'], 'application/pdf')
+
+    def test_reminders_availability_window_invited_only_and_management_command(self):
+        from unittest.mock import patch
+        from zoneinfo import ZoneInfo
+        from django.core.management import call_command
+        from api.views import process_due_meeting_reminders
+
+        ist = ZoneInfo('Asia/Kolkata')
+        base_now = timezone.now().astimezone(ist).replace(second=0, microsecond=0)
+        sched_dt = base_now + timedelta(hours=2)
+        sched_date = sched_dt.date().isoformat()
+        sched_time = sched_dt.strftime('%H:%M')
+
+        sm_a_tok = self._login('sm_s5_a', 'ScrumPass123!', 'scrum_master')
+        fl_a_tok = self._login('fl_s5_a', 'FreelancerPass123!', 'freelancer')
+        cl_a_tok = self._login('client_s5_a', 'ClientPass123!', 'client')
+
+        # 1. Manual status override rejected on create; defaults to Scheduled automatically
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_a_tok}')
+        bad_status = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Bad Status Create',
+                'meeting_type': 'Daily Scrum',
+                'meeting_date': sched_date,
+                'start_time': sched_time,
+                'status': 'Completed',
+            },
+            format='json',
+        )
+        self.assertEqual(bad_status.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Invite ONLY Freelancer A (exclude Client A from this meeting)
+        create_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Availability & Reminder Sync',
+                'meeting_type': 'Sprint Planning',
+                'meeting_date': sched_date,
+                'start_time': sched_time,
+                'invited_participant_ids': [self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+        mt = create_res.data['meeting']
+        mt_id = mt['id']
+        self.assertEqual(mt['status'], 'Scheduled')
+        self.assertFalse(mt['can_join'])
+        self.assertEqual(mt['availability_state'], 'upcoming')
+
+        # Invited Freelancer A receives scheduling notification with title, project name, date, and start time
+        fl_sched_notif = Notification.objects.filter(
+            user=self.fl_a,
+            notification_type='meeting',
+            title__startswith='Meeting Scheduled:',
+        ).first()
+        self.assertIsNotNone(fl_sched_notif)
+        self.assertIn('Availability & Reminder Sync', fl_sched_notif.title)
+        self.assertIn(self.proj_a.title, fl_sched_notif.message)
+        self.assertIn(sched_date, fl_sched_notif.message)
+        self.assertIn(sched_time, fl_sched_notif.message)
+
+        # Non-invited Client A did NOT receive scheduling notification and CANNOT view/join meeting -> 403
+        self.assertFalse(
+            Notification.objects.filter(user=self.client_a, source_id=f'meeting_{mt_id}').exists()
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {cl_a_tok}')
+        self.assertEqual(self.client.get(f'/api/meetings/{mt_id}/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.post(f'/api/meetings/{mt_id}/join/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual([m['id'] for m in self.client.get('/api/meetings/my/').data['meetings']], [])
+
+        # Ordinary participants cannot PATCH/update or end meetings
+        self.assertEqual(
+            self.client.patch(
+                f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt_id}/',
+                {'title': 'Hacked'},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # 2. Availability Window Checks
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {fl_a_tok}')
+        exact_sched = sched_dt.replace(second=0, microsecond=0)
+
+        # 16 minutes before -> rejected (400) & reminder does NOT fire
+        t_16m = exact_sched - timedelta(minutes=16)
+        with patch('django.utils.timezone.now', return_value=t_16m):
+            self.assertEqual(self.client.post(f'/api/meetings/{mt_id}/join/').status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertFalse(self.client.get(f'/api/meetings/{mt_id}/').data['meeting']['can_join'])
+        res_16m = process_due_meeting_reminders(now=t_16m)
+        self.assertEqual(res_16m['reminders_15m_sent'], 0)
+
+        # Exactly 15 minutes before -> reminder sent (to invited SM + FL even if logged out) AND joining available
+        t_15m = exact_sched - timedelta(minutes=15)
+        res_15m = process_due_meeting_reminders(now=t_15m)
+        self.assertEqual(res_15m['reminders_15m_sent'], 1)
+        self.assertEqual(
+            Notification.objects.filter(user=self.fl_a, title__startswith='Meeting in 15 Minutes:').count(),
+            1,
+        )
+        self.assertEqual(
+            Notification.objects.filter(user=self.sm_a, title__startswith='Meeting in 15 Minutes:').count(),
+            1,
+        )
+        self.assertFalse(
+            Notification.objects.filter(user=self.client_a, title__startswith='Meeting in 15 Minutes:').exists()
+        )
+        # Re-running at -10m is strictly idempotent (zero duplicates)
+        res_dup = process_due_meeting_reminders(now=exact_sched - timedelta(minutes=10))
+        self.assertEqual(res_dup['notifications_created'], 0)
+        self.assertEqual(
+            Notification.objects.filter(user=self.fl_a, title__startswith='Meeting in 15 Minutes:').count(),
+            1,
+        )
+
+        # Verify join succeeds at -15m -> wait: don't flip Ongoing before testing rescheduled/start reminders!
+        with patch('django.utils.timezone.now', return_value=t_15m):
+            meta_15m = self.client.get(f'/api/meetings/{mt_id}/').data['meeting']
+            self.assertTrue(meta_15m['can_join'])
+            self.assertEqual(meta_15m['availability_state'], 'ready_early')
+
+        # 3. Updating scheduled time resets reminder tracking & sends update notification using latest schedule
+        new_sched_dt = exact_sched + timedelta(hours=2)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_a_tok}')
+        # Reject manual status change to Completed via PATCH
+        self.assertEqual(
+            self.client.patch(
+                f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt_id}/',
+                {'status': 'Completed'},
+                format='json',
+            ).status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        upd_res = self.client.patch(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{mt_id}/',
+            {
+                'meeting_date': new_sched_dt.date().isoformat(),
+                'start_time': new_sched_dt.strftime('%H:%M'),
+            },
+            format='json',
+        )
+        self.assertEqual(upd_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(
+            Notification.objects.filter(user=self.fl_a, title__startswith='Meeting Updated:').exists()
+        )
+
+        # Old start time no longer triggers start reminder; new_sched - 15m triggers updated 15m reminder
+        self.assertEqual(process_due_meeting_reminders(now=exact_sched)['reminders_start_sent'], 0)
+        res_new_15m = process_due_meeting_reminders(now=new_sched_dt - timedelta(minutes=15))
+        self.assertEqual(res_new_15m['reminders_15m_sent'], 1)
+
+        # At new scheduled start -> management command sends start-time reminder cleanly
+        with patch('django.utils.timezone.now', return_value=new_sched_dt):
+            call_command('send_meeting_reminders')
+        self.assertEqual(
+            Notification.objects.filter(user=self.fl_a, title__startswith='Meeting Starting Now:').count(),
+            1,
+        )
+        with patch('django.utils.timezone.now', return_value=new_sched_dt):
+            call_command('send_meeting_reminders')
+        self.assertEqual(
+            Notification.objects.filter(user=self.fl_a, title__startswith='Meeting Starting Now:').count(),
+            1,
+        )
+
+        # Join at new_sched_dt succeeds -> Ongoing; SM can join Ongoing; End -> Completed; Completed/Cancelled rejected
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {fl_a_tok}')
+        with patch('django.utils.timezone.now', return_value=new_sched_dt):
+            join_res = self.client.post(f'/api/meetings/{mt_id}/join/')
+            self.assertEqual(join_res.status_code, status.HTTP_200_OK)
+            self.assertEqual(join_res.data['meeting']['status'], 'Ongoing')
+
+        # 4. Cancelled meetings never receive upcoming reminders and reject joins
+        c_sched = new_sched_dt + timedelta(hours=3)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {sm_a_tok}')
+        c_res = self.client.post(
+            f'/api/scrum-master/projects/{self.proj_a.id}/meetings/',
+            {
+                'title': 'Cancelled Reminder Guard',
+                'meeting_type': 'Daily Scrum',
+                'meeting_date': c_sched.date().isoformat(),
+                'start_time': c_sched.strftime('%H:%M'),
+                'invited_participant_ids': [self.client_a.id, self.fl_a.id],
+            },
+            format='json',
+        )
+        self.assertEqual(c_res.status_code, status.HTTP_201_CREATED)
+        cid = c_res.data['meeting']['id']
+        self.assertEqual(
+            self.client.post(f'/api/scrum-master/projects/{self.proj_a.id}/meetings/{cid}/cancel/').status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(process_due_meeting_reminders(now=c_sched - timedelta(minutes=15))['reminders_15m_sent'], 0)
+        self.assertEqual(process_due_meeting_reminders(now=c_sched)['reminders_start_sent'], 0)
+        self.assertEqual(self.client.post(f'/api/meetings/{cid}/join/').status_code, status.HTTP_400_BAD_REQUEST)
 
 
 class ScrumMasterStage6Tests(APITestCase):

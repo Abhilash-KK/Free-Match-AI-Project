@@ -301,6 +301,7 @@ class Notification(models.Model):
         ('payment', 'Payment & Escrow Event'),
         ('project', 'Project Event'),
         ('task', 'Task & Sprint Event'),
+        ('meeting', 'Meeting Event'),
         ('message', 'Message Event'),
         ('contract', 'Contract Event'),
         ('general', 'General Notification'),
@@ -688,6 +689,8 @@ class Meeting(models.Model):
     actual_start_time = models.DateTimeField(null=True, blank=True)
     actual_end_time = models.DateTimeField(null=True, blank=True)
     actual_duration_minutes = models.PositiveIntegerField(null=True, blank=True)
+    reminder_15m_sent_at = models.DateTimeField(null=True, blank=True)
+    reminder_start_sent_at = models.DateTimeField(null=True, blank=True)
     timezone_name = models.CharField(max_length=64, default='Asia/Kolkata')
     room_name = models.CharField(max_length=150, unique=True)
     invited_participants = models.ManyToManyField(

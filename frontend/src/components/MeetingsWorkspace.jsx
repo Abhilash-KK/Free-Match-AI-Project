@@ -63,6 +63,8 @@ const MeetingsWorkspace = ({
   const [leavingMeeting, setLeavingMeeting] = useState(false);
   const [confirmEndMeeting, setConfirmEndMeeting] = useState(null);
   const [endingMeeting, setEndingMeeting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
 
   // Schedule / Edit meeting modal (SM only)
   const [showScheduleModal, setShowScheduleModal] = useState(false);
@@ -131,6 +133,13 @@ const MeetingsWorkspace = ({
       } else {
         const list = Array.isArray(data.meetings) ? data.meetings : [];
         setMeetings(list);
+        const refServerNow = list.find((m) => m?.server_now)?.server_now;
+        if (refServerNow) {
+          const parsedServer = Date.parse(refServerNow);
+          if (!Number.isNaN(parsedServer)) {
+            setServerOffsetMs(parsedServer - Date.now());
+          }
+        }
         if (data.overview) setOverview(data.overview);
         if (Array.isArray(data.allowed_participants)) setAllowedParticipants(data.allowed_participants);
         if (Array.isArray(data.project_tasks)) setProjectTasks(data.project_tasks);
@@ -149,6 +158,14 @@ const MeetingsWorkspace = ({
   useEffect(() => {
     fetchMeetings();
   }, [fetchMeetings]);
+
+  // Live 1-second tick for countdown timers & join-window state transitions without page refresh
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Poll active embedded meeting status so participants are notified cleanly when Scrum Master ends it
   const activeJitsiId = activeJitsiSession?.meeting?.id;
@@ -179,18 +196,154 @@ const MeetingsWorkspace = ({
     return () => clearInterval(timer);
   }, [activeJitsiId, activeJitsiStatus, userSession?.token, fetchMeetings, onToast]);
 
-  const getLocalTodayStr = () => {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+  const getIstNowParts = () => {
+    const effective = new Date(Date.now() + serverOffsetMs);
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const parts = Object.fromEntries(fmt.formatToParts(effective).map((p) => [p.type, p.value]));
+    const hh = parts.hour === '24' ? '00' : parts.hour;
+    return {
+      dateStr: `${parts.year}-${parts.month}-${parts.day}`,
+      timeStr: `${hh}:${parts.minute}`,
+    };
   };
 
-  const getLocalTimeStr = (dateObj = new Date()) => {
-    const hh = String(dateObj.getHours()).padStart(2, '0');
-    const mm = String(dateObj.getMinutes()).padStart(2, '0');
-    return `${hh}:${mm}`;
+  const getLocalTodayStr = () => getIstNowParts().dateStr;
+
+  const getLocalTimeStr = () => getIstNowParts().timeStr;
+
+  const getScheduledStartMs = (m) => {
+    if (!m) return NaN;
+    if (m.scheduled_start_at) {
+      const parsed = Date.parse(m.scheduled_start_at);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+    if (m.meeting_date && m.start_time) {
+      const parsed = Date.parse(`${m.meeting_date}T${m.start_time.slice(0, 5)}:00+05:30`);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+    return NaN;
+  };
+
+  const formatCountdownText = (diffMs) => {
+    if (diffMs <= 0) return 'Meeting is ready to join';
+    if (diffMs < 60000) {
+      const secs = Math.max(1, Math.ceil(diffMs / 1000));
+      return `Starts in ${secs} second${secs === 1 ? '' : 's'}`;
+    }
+    const totalMins = Math.ceil(diffMs / 60000);
+    const hrs = Math.floor(totalMins / 60);
+    const remMins = totalMins % 60;
+    if (hrs > 0 && remMins > 0) {
+      return `Starts in ${hrs} hour${hrs === 1 ? '' : 's'} ${remMins} minute${remMins === 1 ? '' : 's'}`;
+    }
+    if (hrs > 0) {
+      return `Starts in ${hrs} hour${hrs === 1 ? '' : 's'}`;
+    }
+    return `Starts in ${remMins} minute${remMins === 1 ? '' : 's'}`;
+  };
+
+  const formatIstClock = (epochMs) => {
+    if (Number.isNaN(epochMs)) return '';
+    try {
+      return new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      }).format(new Date(epochMs));
+    } catch (e) {
+      return '';
+    }
+  };
+
+  const getMeetingTimingState = (m) => {
+    if (!m) {
+      return { canJoin: false, stateType: 'upcoming', primaryLabel: '', secondaryLabel: '', badgeCls: '' };
+    }
+    if (m.status === 'Cancelled') {
+      return {
+        canJoin: false,
+        stateType: 'cancelled',
+        primaryLabel: 'Meeting cancelled',
+        secondaryLabel: 'Joining unavailable.',
+        badgeCls: 'bg-rose-50 text-rose-700 border border-rose-200',
+      };
+    }
+    if (m.status === 'Completed') {
+      return {
+        canJoin: false,
+        stateType: 'completed',
+        primaryLabel: 'Meeting completed',
+        secondaryLabel: m.actual_duration_display ? `Actual duration: ${m.actual_duration_display}` : 'Ended',
+        badgeCls: 'bg-slate-100 text-slate-700 border border-slate-200',
+      };
+    }
+    if (m.status === 'Ongoing') {
+      return {
+        canJoin: true,
+        stateType: 'ongoing',
+        primaryLabel: 'Meeting is ongoing',
+        secondaryLabel: 'Meeting is currently in progress',
+        badgeCls: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+      };
+    }
+
+    const startMs = getScheduledStartMs(m);
+    const effectiveNowMs = nowMs + serverOffsetMs;
+    const diffMs = startMs - effectiveNowMs;
+    const earlyWindowMs = 15 * 60 * 1000;
+
+    if (Number.isNaN(diffMs)) {
+      return {
+        canJoin: Boolean(m.can_join),
+        stateType: m.can_join ? 'ready' : 'upcoming',
+        primaryLabel: m.can_join ? 'Meeting is ready to join' : 'Scheduled',
+        secondaryLabel: m.join_unavailable_reason || '',
+        badgeCls: m.can_join
+          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+          : 'bg-amber-50 text-amber-800 border border-amber-200',
+      };
+    }
+
+    if (diffMs <= 0) {
+      return {
+        canJoin: true,
+        stateType: 'ready',
+        primaryLabel: 'Meeting is ready to join',
+        secondaryLabel: 'Scheduled start time has arrived',
+        badgeCls: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+      };
+    }
+
+    const countdownText = formatCountdownText(diffMs);
+    if (diffMs <= earlyWindowMs) {
+      return {
+        canJoin: true,
+        stateType: 'ready_early',
+        primaryLabel: countdownText,
+        secondaryLabel: 'Meeting is ready to join (15-min early window open)',
+        badgeCls: 'bg-blue-50 text-blue-700 border border-blue-200',
+      };
+    }
+
+    const opensAtLabel = formatIstClock(startMs - earlyWindowMs);
+    return {
+      canJoin: false,
+      stateType: 'upcoming',
+      primaryLabel: countdownText,
+      secondaryLabel: opensAtLabel
+        ? `Joining opens at ${opensAtLabel} IST (15 min before start)`
+        : 'Joining opens 15 minutes before scheduled start',
+      badgeCls: 'bg-amber-50 text-amber-800 border border-amber-200',
+    };
   };
 
   const formatMeetingTimeDisplay = (m) => {
@@ -276,9 +429,8 @@ const MeetingsWorkspace = ({
       failSchedule('Meeting date and start time are required.');
       return;
     }
-    const todayStr = getLocalTodayStr();
-    const nowTimeStr = getLocalTimeStr();
-    if (['Scheduled', 'Ongoing'].includes(scheduleForm.status)) {
+    const { dateStr: todayStr, timeStr: nowTimeStr } = getIstNowParts();
+    if (!editingMeeting || scheduleForm.status === 'Scheduled') {
       if (scheduleForm.meeting_date < todayStr) {
         failSchedule('Cannot schedule a meeting on a past date. Select today or a future date.');
         return;
@@ -294,13 +446,26 @@ const MeetingsWorkspace = ({
         ? `${BACKEND_URL}/api/scrum-master/projects/${activeProjectId}/meetings/${editingMeeting.id}/`
         : `${BACKEND_URL}/api/scrum-master/projects/${activeProjectId}/meetings/`;
       const method = editingMeeting ? 'PATCH' : 'POST';
+      const payload = {
+        title: scheduleForm.title,
+        meeting_type: scheduleForm.meeting_type,
+        meeting_date: scheduleForm.meeting_date,
+        start_time: scheduleForm.start_time,
+        timezone: scheduleForm.timezone || 'Asia/Kolkata',
+        description: scheduleForm.description,
+        agenda: scheduleForm.agenda,
+        invited_participant_ids: scheduleForm.invited_participant_ids,
+      };
+      if (!editingMeeting) {
+        payload.status = 'Scheduled';
+      }
       const res = await fetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${userSession.token}`,
         },
-        body: JSON.stringify(scheduleForm),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -754,7 +919,9 @@ const MeetingsWorkspace = ({
                   </div>
 
                   <div className="space-y-3">
-                    {groupedByDate[dateKey].map((m) => (
+                    {groupedByDate[dateKey].map((m) => {
+                      const timing = getMeetingTimingState(m);
+                      return (
                       <div
                         key={m.id}
                         className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
@@ -781,6 +948,17 @@ const MeetingsWorkspace = ({
                           </div>
                           <h4 className="text-sm font-extrabold text-slate-900">{m.title}</h4>
                           {m.agenda && <p className="text-xs text-slate-600 line-clamp-2">{m.agenda}</p>}
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-extrabold ${timing.badgeCls}`}>
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                              <span>{timing.primaryLabel}</span>
+                            </span>
+                            {timing.secondaryLabel && (
+                              <span className="text-[11px] font-semibold text-slate-600">
+                                {timing.secondaryLabel}
+                              </span>
+                            )}
+                          </div>
                           <div className="flex flex-wrap items-center gap-4 text-[11px] font-semibold text-slate-500 pt-0.5">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="w-3.5 h-3.5" />
@@ -788,7 +966,7 @@ const MeetingsWorkspace = ({
                             </span>
                             {m.status === 'Completed' && m.actual_duration_display && (
                               <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-extrabold">
-                                Duration: {m.actual_duration_display}
+                                Actual duration: {m.actual_duration_display}
                               </span>
                             )}
                             <span className="inline-flex items-center gap-1">
@@ -802,17 +980,28 @@ const MeetingsWorkspace = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          {(m.status === 'Scheduled' || m.status === 'Ongoing') && (
-                            <button
-                              type="button"
-                              onClick={() => handleJoinMeeting(m)}
-                              disabled={joiningMeetingId === m.id}
-                              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                            >
-                              <Video className="w-3.5 h-3.5" />
-                              <span>{joiningMeetingId === m.id ? 'Joining...' : 'Join Meeting'}</span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleJoinMeeting(m)}
+                            disabled={!timing.canJoin || joiningMeetingId === m.id}
+                            title={timing.canJoin ? 'Join embedded Jitsi conference' : timing.secondaryLabel || 'Joining unavailable'}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 ${
+                              timing.canJoin
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer disabled:opacity-60'
+                                : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                            }`}
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            <span>
+                              {joiningMeetingId === m.id
+                                ? 'Joining...'
+                                : timing.canJoin
+                                ? 'Join Meeting'
+                                : m.status === 'Completed' || m.status === 'Cancelled'
+                                ? 'Joining Unavailable'
+                                : 'Join Meeting'}
+                            </span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => openDetailModal(m, 'overview')}
@@ -853,7 +1042,8 @@ const MeetingsWorkspace = ({
                           )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ))
@@ -903,25 +1093,25 @@ const MeetingsWorkspace = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Date *</label>
+                  <label className="block font-bold text-slate-700 mb-1">Date (Asia/Kolkata) *</label>
                   <input
                     type="date"
                     required
-                    min={['Scheduled', 'Ongoing'].includes(scheduleForm.status) ? getLocalTodayStr() : undefined}
+                    min={(!editingMeeting || scheduleForm.status === 'Scheduled') ? getLocalTodayStr() : undefined}
                     value={scheduleForm.meeting_date}
                     onChange={(e) => setScheduleForm((p) => ({ ...p, meeting_date: e.target.value }))}
                     className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Start Time *</label>
+                  <label className="block font-bold text-slate-700 mb-1">Start Time (Asia/Kolkata) *</label>
                   <input
                     type="time"
                     required
                     min={
-                      ['Scheduled', 'Ongoing'].includes(scheduleForm.status) &&
+                      (!editingMeeting || scheduleForm.status === 'Scheduled') &&
                       scheduleForm.meeting_date === getLocalTodayStr()
                         ? getLocalTimeStr()
                         : undefined
@@ -931,18 +1121,12 @@ const MeetingsWorkspace = ({
                     className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Status</label>
-                  <select
-                    value={scheduleForm.status}
-                    onChange={(e) => setScheduleForm((p) => ({ ...p, status: e.target.value }))}
-                    className="w-full p-2.5 border border-slate-200 rounded-xl font-semibold bg-white"
-                  >
-                    <option value="Scheduled">Scheduled</option>
-                    <option value="Ongoing">Ongoing</option>
-                  </select>
-                </div>
               </div>
+              <p className="text-[11px] font-semibold text-slate-500">
+                {editingMeeting
+                  ? `Current status: ${scheduleForm.status}. Joining opens automatically 15 minutes before the scheduled start time.`
+                  : 'New meetings start in Scheduled status automatically. Joining opens 15 minutes before start time.'}
+              </p>
 
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Agenda</label>
@@ -1039,6 +1223,20 @@ const MeetingsWorkspace = ({
                 <p className="text-slate-500 font-semibold mt-0.5">
                   {detailMeeting.project_title} • {detailMeeting.meeting_date} ({formatMeetingTimeDisplay(detailMeeting)})
                 </p>
+                {(() => {
+                  const detailTiming = getMeetingTimingState(detailMeeting);
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 mt-2">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-extrabold ${detailTiming.badgeCls}`}>
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>{detailTiming.primaryLabel}</span>
+                      </span>
+                      {detailTiming.secondaryLabel && (
+                        <span className="text-[11px] font-semibold text-slate-600">{detailTiming.secondaryLabel}</span>
+                      )}
+                    </div>
+                  );
+                })()}
                 {detailMeeting.status === 'Completed' && (
                   <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[11px] font-bold text-slate-600">
                     <span>

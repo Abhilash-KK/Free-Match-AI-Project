@@ -19,7 +19,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.crypto import get_random_string
@@ -473,7 +473,7 @@ def submit_review(request):
     Submit a review for a freelancer/contract, updating Django ORM & recalculating freelancer average rating score.
     """
     from .models import Review
-    from django.db import IntegrityError, transaction
+    from django.db import IntegrityError, connection, transaction
     data = request.data
     reviewer_name = data.get('reviewer') or (request.user.username if request.user.is_authenticated else '')
     reviewee_name = data.get('reviewee') or data.get('freelancer') or ''
@@ -10404,11 +10404,15 @@ def _authorize_meeting_access(user, meeting):
 
     if role == 'client':
         if proj.client_id and proj.client_id == user.id:
+            if meeting.invited_participants.exists() and not meeting.invited_participants.filter(id=user.id).exists():
+                return (False, False, "You are not invited to this meeting.")
             return (True, False, "")
         return (False, False, "Clients can only access meetings belonging to their own projects.")
 
     if role == 'freelancer':
         if user.id in _get_contracted_freelancer_ids(proj):
+            if meeting.invited_participants.exists() and not meeting.invited_participants.filter(id=user.id).exists():
+                return (False, False, "You are not invited to this meeting.")
             return (True, False, "")
         return (False, False, "Freelancers can only access meetings for projects where they hold a valid contract.")
 
@@ -10480,8 +10484,11 @@ def _format_meeting_time_window(meeting):
     return f"Starts {start_str} ({tz})"
 
 
+MEETING_JOIN_EARLY_WINDOW_MINUTES = 15
+
+
 def _compute_meeting_scheduled_start_dt(meeting):
-    """Compute timezone-aware scheduled start datetime for fallback actual_start_time."""
+    """Compute timezone-aware scheduled start datetime in the meeting's configured timezone (default Asia/Kolkata)."""
     tz_name = meeting.timezone_name or 'Asia/Kolkata'
     naive_dt = datetime.combine(meeting.meeting_date, meeting.start_time)
     try:
@@ -10491,54 +10498,201 @@ def _compute_meeting_scheduled_start_dt(meeting):
         return timezone.make_aware(naive_dt, timezone.get_current_timezone())
 
 
-def _notify_meeting_participants(meeting, event_kind, actor_user):
+def _get_meeting_availability(meeting, now_ts=None):
+    """Evaluate server-side join availability and lifecycle state for a Meeting."""
+    cur_now = now_ts or timezone.now()
+    scheduled_start = _compute_meeting_scheduled_start_dt(meeting)
+    join_opens_at = scheduled_start - timedelta(minutes=MEETING_JOIN_EARLY_WINDOW_MINUTES)
+    tz_label = meeting.timezone_name or 'Asia/Kolkata'
+
+    if meeting.status == 'Completed':
+        return {
+            "scheduled_start": scheduled_start,
+            "join_opens_at": join_opens_at,
+            "can_join": False,
+            "availability_state": "completed",
+            "join_unavailable_reason": "This meeting has already been completed.",
+            "now": cur_now,
+        }
+    if meeting.status == 'Cancelled':
+        return {
+            "scheduled_start": scheduled_start,
+            "join_opens_at": join_opens_at,
+            "can_join": False,
+            "availability_state": "cancelled",
+            "join_unavailable_reason": "Cannot join a cancelled meeting.",
+            "now": cur_now,
+        }
+    if meeting.status == 'Ongoing':
+        return {
+            "scheduled_start": scheduled_start,
+            "join_opens_at": join_opens_at,
+            "can_join": True,
+            "availability_state": "ongoing",
+            "join_unavailable_reason": "",
+            "now": cur_now,
+        }
+
+    if cur_now >= scheduled_start:
+        return {
+            "scheduled_start": scheduled_start,
+            "join_opens_at": join_opens_at,
+            "can_join": True,
+            "availability_state": "ready",
+            "join_unavailable_reason": "",
+            "now": cur_now,
+        }
+    if cur_now >= join_opens_at:
+        return {
+            "scheduled_start": scheduled_start,
+            "join_opens_at": join_opens_at,
+            "can_join": True,
+            "availability_state": "ready_early",
+            "join_unavailable_reason": "",
+            "now": cur_now,
+        }
+
+    opens_display = format_ist_datetime(join_opens_at, '%b %d, %Y, %I:%M %p')
+    return {
+        "scheduled_start": scheduled_start,
+        "join_opens_at": join_opens_at,
+        "can_join": False,
+        "availability_state": "upcoming",
+        "join_unavailable_reason": (
+            f"Joining opens {MEETING_JOIN_EARLY_WINDOW_MINUTES} minutes before start "
+            f"({opens_display} {tz_label})."
+        ),
+        "now": cur_now,
+    }
+
+
+def _notify_meeting_participants(meeting, event_kind, actor_user=None):
     """
-    Notify invited Client and Freelancers (never duplicate same event for same user)
+    Notify invited participants (never duplicate same event for same user)
     using the existing Notification model & create_event_notification helper.
+    Returns count of newly created Notification records.
     """
     recipients = list(meeting.invited_participants.all())
+    if not recipients and meeting.created_by and event_kind in ('reminder_15m', 'reminder_start'):
+        recipients = [meeting.created_by]
     time_window = _format_meeting_time_window(meeting)
     date_str = meeting.meeting_date.isoformat()
+    start_str = meeting.start_time.strftime('%H:%M') if meeting.start_time else ''
+    tz = meeting.timezone_name or 'Asia/Kolkata'
+    sched_sig = f"{date_str}_{meeting.start_time.strftime('%H%M') if meeting.start_time else '0000'}"
 
     if event_kind == 'created':
         title_text = f"Meeting Scheduled: {meeting.title}"
-        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' on {date_str} ({time_window})."
+        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' on {date_str} at {start_str} ({time_window})."
         key_prefix = f"MEETING_INVITE_{meeting.id}"
     elif event_kind == 'updated':
         title_text = f"Meeting Updated: {meeting.title}"
-        body_text = f"{meeting.meeting_type} details updated: {date_str} ({time_window}, Status: {meeting.status})."
+        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' updated: {date_str} ({time_window}, Status: {meeting.status})."
         key_prefix = f"MEETING_UPD_{meeting.id}_{int(timezone.now().timestamp())}"
     elif event_kind == 'cancelled':
         title_text = f"Meeting Cancelled: {meeting.title}"
-        body_text = f"{meeting.meeting_type} scheduled for {date_str} ({time_window}) has been cancelled."
+        body_text = f"{meeting.meeting_type} for '{meeting.project.title}' scheduled for {date_str} ({time_window}) has been cancelled."
         key_prefix = f"MEETING_CANCEL_{meeting.id}"
     elif event_kind == 'completed':
         title_text = f"Meeting Ended: {meeting.title}"
         dur_label = _format_meeting_duration(meeting.actual_duration_minutes) or "0 mins"
         body_text = f"{meeting.meeting_type} for '{meeting.project.title}' ended by Scrum Master (Duration: {dur_label})."
         key_prefix = f"MEETING_END_{meeting.id}"
+    elif event_kind == 'reminder_15m':
+        title_text = f"Meeting in 15 Minutes: {meeting.title}"
+        body_text = (
+            f"Reminder: {meeting.meeting_type} for '{meeting.project.title}' starts at "
+            f"{start_str} ({tz}) on {date_str}. Joining is now open."
+        )
+        key_prefix = f"MEETING_15M_{meeting.id}_{sched_sig}"
+    elif event_kind == 'reminder_start':
+        title_text = f"Meeting Starting Now: {meeting.title}"
+        body_text = (
+            f"{meeting.meeting_type} for '{meeting.project.title}' is starting now "
+            f"({date_str} at {start_str} {tz}). Join now from your Meetings tab."
+        )
+        key_prefix = f"MEETING_START_{meeting.id}_{sched_sig}"
     else:
-        return
+        return 0
 
-    actor_name = f"{actor_user.first_name} {actor_user.last_name}".strip() or actor_user.username
+    actor_name = (
+        (f"{actor_user.first_name} {actor_user.last_name}".strip() or actor_user.username)
+        if actor_user
+        else 'FreeMatch AI'
+    )
+    created_count = 0
     for rec in recipients:
         if actor_user and rec.id == actor_user.id:
             continue
+        evt_key = f"{rec.id}:{key_prefix}"
         try:
+            existed = Notification.objects.filter(user=rec, event_key=evt_key).exists()
             create_event_notification(
                 user=rec,
                 notification_type='meeting',
                 title=title_text[:200],
                 message=body_text,
                 source_id=f"meeting_{meeting.id}",
-                event_key=f"{rec.id}:{key_prefix}",
+                event_key=evt_key,
                 project_id=str(meeting.project_id),
                 project_name=meeting.project.title,
                 related_user_id=str(actor_user.id) if actor_user else '',
                 related_user_name=actor_name,
             )
+            if not existed and Notification.objects.filter(user=rec, event_key=evt_key).exists():
+                created_count += 1
         except Exception:
             pass
+    return created_count
+
+
+def process_due_meeting_reminders(now=None):
+    """
+    Idempotently send 15-minute pre-start and start-time reminders for Scheduled meetings.
+    Uses row-level locking with skip_locked where supported so concurrent workers cannot duplicate work.
+    """
+    now_ts = now or timezone.now()
+    candidate_ids = list(
+        Meeting.objects.filter(status='Scheduled')
+        .filter(Q(reminder_15m_sent_at__isnull=True) | Q(reminder_start_sent_at__isnull=True))
+        .values_list('id', flat=True)
+    )
+    summary = {
+        "checked": len(candidate_ids),
+        "reminders_15m_sent": 0,
+        "reminders_start_sent": 0,
+        "notifications_created": 0,
+    }
+
+    for mid in candidate_ids:
+        with transaction.atomic():
+            qs = Meeting.objects.filter(id=mid, status='Scheduled').select_related('project')
+            if connection.features.has_select_for_update_skip_locked:
+                qs = qs.select_for_update(skip_locked=True)
+            elif connection.features.has_select_for_update:
+                qs = qs.select_for_update()
+            meeting = qs.first()
+            if not meeting:
+                continue
+
+            scheduled_start = _compute_meeting_scheduled_start_dt(meeting)
+            remind_15m_at = scheduled_start - timedelta(minutes=MEETING_JOIN_EARLY_WINDOW_MINUTES)
+            start_grace_cutoff = scheduled_start + timedelta(minutes=60)
+
+            if scheduled_start <= now_ts <= start_grace_cutoff and meeting.reminder_start_sent_at is None:
+                created = _notify_meeting_participants(meeting, 'reminder_start', actor_user=None)
+                meeting.reminder_start_sent_at = now_ts
+                meeting.save(update_fields=['reminder_start_sent_at', 'updated_at'])
+                summary['reminders_start_sent'] += 1
+                summary['notifications_created'] += created
+            elif remind_15m_at <= now_ts < scheduled_start and meeting.reminder_15m_sent_at is None:
+                created = _notify_meeting_participants(meeting, 'reminder_15m', actor_user=None)
+                meeting.reminder_15m_sent_at = now_ts
+                meeting.save(update_fields=['reminder_15m_sent_at', 'updated_at'])
+                summary['reminders_15m_sent'] += 1
+                summary['notifications_created'] += created
+
+    return summary
 
 
 def _serialize_meeting_attendance(att):
@@ -10629,6 +10783,8 @@ def _serialize_meeting(meeting, include_records=False):
         else None
     )
 
+    avail = _get_meeting_availability(meeting)
+
     payload = {
         "id": meeting.id,
         "project_id": meeting.project_id,
@@ -10640,6 +10796,13 @@ def _serialize_meeting(meeting, include_records=False):
         "meeting_date": meeting.meeting_date.isoformat() if meeting.meeting_date else None,
         "start_time": meeting.start_time.strftime('%H:%M') if meeting.start_time else None,
         "end_time": meeting.end_time.strftime('%H:%M') if meeting.end_time else None,
+        "scheduled_start_at": avail["scheduled_start"].isoformat(),
+        "join_opens_at": avail["join_opens_at"].isoformat(),
+        "join_opens_at_display": format_ist_datetime(avail["join_opens_at"], '%b %d, %Y, %I:%M %p'),
+        "can_join": avail["can_join"],
+        "availability_state": avail["availability_state"],
+        "join_unavailable_reason": avail["join_unavailable_reason"],
+        "server_now": avail["now"].isoformat(),
         "actual_start_time": meeting.actual_start_time.isoformat() if meeting.actual_start_time else None,
         "actual_start_time_display": format_ist_datetime(meeting.actual_start_time) if meeting.actual_start_time else None,
         "actual_start_time_hhmm": format_ist_datetime(meeting.actual_start_time, '%H:%M') if meeting.actual_start_time else None,
@@ -10784,7 +10947,7 @@ def scrum_master_meetings_api(request, project_id):
     has_raw_end = raw_end_time not in (None, '')
     end_time = _parse_time_field(raw_end_time) if has_raw_end else None
     tz_name = (data.get('timezone') or 'Asia/Kolkata').strip() or 'Asia/Kolkata'
-    requested_status = (data.get('status') or 'Scheduled').strip()
+    requested_status = (data.get('status') or 'Scheduled').strip() if data.get('status') is not None else 'Scheduled'
     custom_room = (data.get('room_name') or '').strip()
 
     if not title:
@@ -10794,9 +10957,9 @@ def scrum_master_meetings_api(request, project_id):
             {"error": f"Invalid meeting_type. Must be one of: {', '.join(VALID_MEETING_TYPES)}."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    if requested_status not in VALID_MEETING_STATUSES:
+    if requested_status != 'Scheduled':
         return Response(
-            {"error": f"Invalid meeting status. Must be one of: {', '.join(VALID_MEETING_STATUSES)}."},
+            {"error": "New meetings must start with status 'Scheduled'."},
             status=status.HTTP_400_BAD_REQUEST,
         )
     now_local = timezone.localtime()
@@ -10963,8 +11126,14 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
         return Response({"error": "Meeting title cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
     if new_type not in VALID_MEETING_TYPES:
         return Response({"error": f"Invalid meeting_type."}, status=status.HTTP_400_BAD_REQUEST)
-    if new_status not in VALID_MEETING_STATUSES:
-        return Response({"error": f"Invalid meeting status."}, status=status.HTTP_400_BAD_REQUEST)
+    if new_status != meeting.status:
+        if new_status == 'Cancelled':
+            pass
+        else:
+            return Response(
+                {"error": "Use Join Meeting, End Meeting, or Cancel Meeting actions to transition meeting status."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
     if not new_date or not new_start:
         return Response({"error": "Valid meeting_date and start_time are required."}, status=status.HTTP_400_BAD_REQUEST)
     if new_status in ('Scheduled', 'Ongoing') and ('meeting_date' in data or 'start_time' in data or 'end_time' in data):
@@ -11023,6 +11192,11 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
             )
 
     old_status = meeting.status
+    schedule_changed = (
+        new_date != meeting.meeting_date
+        or new_start != meeting.start_time
+        or new_tz != meeting.timezone_name
+    )
     meeting.title = new_title
     meeting.description = new_desc
     meeting.agenda = new_agenda
@@ -11032,6 +11206,9 @@ def scrum_master_meeting_detail_api(request, project_id, meeting_id):
     meeting.start_time = new_start
     meeting.end_time = new_end
     meeting.timezone_name = new_tz
+    if schedule_changed:
+        meeting.reminder_15m_sent_at = None
+        meeting.reminder_start_sent_at = None
     meeting.save()
 
     if 'invited_participant_ids' in data:
@@ -11193,9 +11370,11 @@ def my_meetings_api(request):
         else:
             proj_ids = []
 
+    qs = Meeting.objects.filter(project_id__in=proj_ids)
+    if role in ('client', 'freelancer'):
+        qs = qs.filter(Q(invited_participants=request.user) | Q(invited_participants__isnull=True)).distinct()
     qs = (
-        Meeting.objects.filter(project_id__in=proj_ids)
-        .select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
+        qs.select_related('project', 'created_by', 'minutes', 'minutes__created_by', 'minutes__updated_by')
         .prefetch_related('invited_participants', 'invited_participants__profile', 'attendance_records', 'attendance_records__participant', 'action_items', 'action_items__responsible_person', 'action_items__scrum_task')
         .order_by('-meeting_date', '-start_time')
     )
@@ -11251,10 +11430,20 @@ def meeting_join_api(request, meeting_id):
     if not allowed:
         return Response({"error": reason}, status=status.HTTP_403_FORBIDDEN)
 
+    avail = _get_meeting_availability(meeting)
     if meeting.status == 'Cancelled':
         return Response({"error": "Cannot join a cancelled meeting."}, status=status.HTTP_400_BAD_REQUEST)
     if meeting.status == 'Completed':
         return Response({"error": "This meeting has already been completed."}, status=status.HTTP_400_BAD_REQUEST)
+    if not avail['can_join']:
+        return Response(
+            {
+                "error": avail['join_unavailable_reason'],
+                "join_opens_at": avail['join_opens_at'].isoformat(),
+                "availability_state": avail['availability_state'],
+            },
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     now_ts = timezone.now()
     att, _ = MeetingAttendance.objects.get_or_create(
