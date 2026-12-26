@@ -3197,9 +3197,10 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                       </tr>
                     ) : (() => {
                       const q = projectAssignmentSearch.trim().toLowerCase();
+                      const isCompletedProj = (p) => String(p?.status || '').trim().toLowerCase() === 'completed';
                       const filteredProjects = assignableProjects.filter((p) => {
                         if (projectAssignmentFilter === 'assigned' && !p.is_assigned) return false;
-                        if (projectAssignmentFilter === 'unassigned' && p.is_assigned) return false;
+                        if (projectAssignmentFilter === 'unassigned' && (p.is_assigned || isCompletedProj(p))) return false;
                         if (!q) return true;
                         const smName = p.current_assignment?.scrum_master_name || '';
                         return (
@@ -3217,7 +3218,12 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                           </tr>
                         );
                       }
-                      return filteredProjects.map((proj) => (
+                      return filteredProjects.map((proj) => {
+                        const completedFlag = isCompletedProj(proj);
+                        const assignmentBadgeLabel = proj.is_assigned
+                          ? 'Assigned'
+                          : (completedFlag ? 'Completed' : (proj.assignment_status || 'Unassigned'));
+                        return (
                         <tr key={proj.id}>
                           <td className="py-3.5 text-slate-900">
                             <p className="font-extrabold">{proj.title}</p>
@@ -3234,10 +3240,12 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                               className={`px-2.5 py-0.5 rounded-full text-xs ${
                                 proj.is_assigned
                                   ? 'bg-blue-50 text-blue-700'
+                                  : completedFlag
+                                  ? 'bg-emerald-50 text-emerald-700'
                                   : 'bg-amber-50 text-amber-700'
                               }`}
                             >
-                              {proj.assignment_status}
+                              {assignmentBadgeLabel}
                             </span>
                           </td>
                           <td className="py-3.5 text-slate-700">
@@ -3262,6 +3270,10 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                               >
                                 {releasingProjectId === proj.id ? 'Releasing...' : 'Release Assignment'}
                               </button>
+                            ) : completedFlag ? (
+                              <span className="inline-flex items-center px-3 py-1 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                Completed
+                              </span>
                             ) : (
                               <button
                                 onClick={() => openAssignProjectModal(proj.id, '')}
@@ -3272,7 +3284,8 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                             )}
                           </td>
                         </tr>
-                      ));
+                        );
+                      });
                     })()}
                   </tbody>
                 </table>
@@ -3581,16 +3594,16 @@ const AdminDashboard = ({ userSession, onSignOut }) => {
                   >
                     <option value="">Select an available approved project...</option>
                     {assignableProjects
-                      .filter((p) => !p.is_assigned || String(p.id) === String(assignForm.project_id))
+                      .filter((p) => (!p.is_assigned && String(p?.status || '').trim().toLowerCase() !== 'completed') || String(p.id) === String(assignForm.project_id))
                       .map((p) => (
                         <option key={p.id} value={p.id} disabled={p.is_assigned}>
                           {p.title} ({p.client_name} • {p.status}){p.is_assigned ? ' [Already Assigned]' : ''}
                         </option>
                       ))}
                   </select>
-                  {assignableProjects.filter((p) => !p.is_assigned).length === 0 && (
+                  {assignableProjects.filter((p) => !p.is_assigned && String(p?.status || '').trim().toLowerCase() !== 'completed').length === 0 && (
                     <p className="text-[11px] text-amber-600 font-semibold mt-1">
-                      All currently approved projects already have active Scrum Master assignments.
+                      No ongoing approved projects are currently available for Scrum Master assignment.
                     </p>
                   )}
                 </div>

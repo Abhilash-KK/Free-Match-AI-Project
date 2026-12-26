@@ -8538,14 +8538,15 @@ def admin_scrum_assignment_projects_api(request):
 
     for proj in projects_list:
         active_a = active_map.get(proj.id)
+        is_completed = (proj.status or '').strip().lower() == 'completed'
         if active_a:
             assigned_count += 1
-        else:
+        elif not is_completed:
             unassigned_count += 1
 
         if assignment_filter == 'assigned' and not active_a:
             continue
-        if assignment_filter == 'unassigned' and active_a:
+        if assignment_filter == 'unassigned' and (active_a or is_completed):
             continue
 
         client = proj.client
@@ -8571,8 +8572,10 @@ def admin_scrum_assignment_projects_api(request):
             "client_name": client_name,
             "client_email": client.email if client else '',
             "client_user_id": client.username if client else '',
+            "is_completed": is_completed,
+            "is_assignable": (not active_a) and (not is_completed),
             "is_assigned": bool(active_a),
-            "assignment_status": "Assigned" if active_a else "Unassigned",
+            "assignment_status": "Assigned" if active_a else ("Completed" if is_completed else "Unassigned"),
             "current_assignment": current_assignment_data,
             "created_at": proj.created_at.isoformat() if proj.created_at else None,
             "created_at_display": format_ist_date(proj.created_at) if proj.created_at else '',
@@ -8601,6 +8604,12 @@ def admin_assign_scrum_master_api(request, project_id):
     if (proj.approval_status or '').strip() != 'Approved':
         return Response(
             {"error": "Only approved projects can be assigned to a Scrum Master."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if (proj.status or '').strip().lower() == 'completed':
+        return Response(
+            {"error": "Completed projects do not require and cannot be assigned a Scrum Master."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 

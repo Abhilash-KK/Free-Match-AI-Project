@@ -488,6 +488,35 @@ class ScrumMasterStage2Tests(APITestCase):
         )
         self.assertEqual(client_as_sm.status_code, status.HTTP_400_BAD_REQUEST)
 
+        # Completed approved project cannot be assigned and is excluded from Available (unassigned) filter
+        completed_proj = Project.objects.create(
+            client=self.client_user,
+            category=self.category,
+            title='Completed Legacy Project',
+            description='Already finished project.',
+            budget='$1500',
+            duration='2 Weeks',
+            approval_status='Approved',
+            status='Completed',
+        )
+        comp_assign = self.client.post(
+            f'/api/admin/projects/{completed_proj.id}/assign-scrum-master/',
+            {'scrum_master_id': self.sm1.id},
+            format='json',
+        )
+        self.assertEqual(comp_assign.status_code, status.HTTP_400_BAD_REQUEST)
+
+        all_res = self.client.get('/api/admin/scrum-assignment/projects/')
+        self.assertEqual(all_res.status_code, status.HTTP_200_OK)
+        comp_item = next((p for p in all_res.data['projects'] if p['id'] == completed_proj.id), None)
+        self.assertIsNotNone(comp_item)
+        self.assertEqual(comp_item['assignment_status'], 'Completed')
+        self.assertFalse(comp_item['is_assignable'])
+
+        avail_res = self.client.get('/api/admin/scrum-assignment/projects/?assignment_status=unassigned')
+        self.assertEqual(avail_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(any(p['id'] == completed_proj.id for p in avail_res.data['projects']))
+
     def test_scrum_master_sees_only_assigned_projects_and_cannot_access_others(self):
         admin_tok = self._login('admin_stage2', 'Password123!', 'admin')
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {admin_tok}')
